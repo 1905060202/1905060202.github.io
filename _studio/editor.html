@@ -1,0 +1,60 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>胡小宁 · 本地写作台</title>
+<style>
+*{box-sizing:border-box}body{max-width:1150px;margin:auto;padding:3vw;color:#172e3e;font:16px/1.6 -apple-system,sans-serif}section{display:grid;grid-template-columns:240px 1fr;gap:32px}button,input,textarea{font:inherit;color:inherit;background:white;border:1px solid #c8d8de;border-radius:4px;padding:9px}button{cursor:pointer}aside button{display:block;width:100%;border:none;text-align:left}button:hover,button.active{color:#007789;background:#e3f8f9}strong{color:#007789}form{min-width:0}input,textarea{width:100%;margin:4px 0 14px}textarea{height:45vh;resize:vertical;line-height:1.9}main{display:grid;gap:14px;grid-template-columns:1fr 1.4fr}#save,#new{background:#173548;color:white;padding:10px 22px}#remove{float:right;color:#b74126}#status{padding:14px}p,label{font-size:14px;color:#516774}@media(max-width:720px){section{display:block}aside{max-height:170px;overflow:auto;border-bottom:1px solid #dedede;margin-bottom:18px}}
+</style>
+<h1>本地写作台</h1><p>管理新版 Markdown 文章。保存会重新生成本机页面，提交并推送到 GitHub 后才会公开。大学时期的旧文保留在原目录。</p>
+<section><aside><button id="new">写一篇</button><div id="list"></div></aside><form>
+<main><label>日期<input type="date" name="day" required></label><label>网址末段<input name="slug" pattern="[a-z0-9\-]+" placeholder="my-story" required></label></main>
+<label>文章标题<input name="title" required></label>
+<main><label>分类<input name="category" list="cats" required></label><datalist id="cats"><option>生活</option><option>思考</option><option>技术</option></datalist><label>标签，用空格分隔<input name="tags"></label></main>
+<label>摘要<input name="intro"></label><label>题注<input name="note"></label>
+<label>正文 · Markdown<textarea name="md" required></textarea></label>
+<button id="save">保存到本机</button><button type="button" id="remove">删除文章</button><strong role="status" id="status"></strong></form></section>
+<script>
+const $=s=>document.querySelector(s),form=$('form'),field=n=>form.elements.namedItem(n)
+let current={},dirty=false,busy=false
+const pending=()=>!busy&&(!dirty||confirm('放弃未保存的改动？'))
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}}
+form.oninput=()=>dirty=true
+function edit(p={}){
+ current=p;form.reset()
+ field('day').value=p.file?.slice(0,10)||new Date().toLocaleDateString('sv-SE')
+ field('slug').value=p.file?.slice(11,-3)||''
+ field('slug').readOnly=field('day').readOnly=!!p.file
+ for(let k of ['title','category','intro','note','md'])field(k).value=p[k]||''
+ field('tags').value=p.tags?.join(' ')||''
+ $('#remove').hidden=!p.file
+ $('#status').textContent=''
+ document.querySelectorAll('#list button').forEach(b=>b.classList.toggle('active',b.dataset.file===p.file))
+ dirty=false
+}
+async function refresh(file){
+ const posts=await (await fetch('/posts')).json()
+ $('#list').replaceChildren()
+ for(let p of posts){
+  let b=document.createElement('button')
+  b.textContent=p.title;b.dataset.file=p.file;b.onclick=()=>pending()&&edit(p)
+  $('#list').append(b)
+ }
+ edit(posts.find(p=>p.file===file))
+}
+async function save(remove){
+ if(busy)return
+ const data=Object.fromEntries(new FormData(form))
+ const file=data.day+'-'+data.slug+'.md'
+ data.tags=data.tags.split(/\s+/).filter(Boolean)
+ busy=true;form.inert=true
+ try{
+  const r=await fetch('/posts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,file,version:current.version,remove})})
+  const result=await r.json()
+  if(!r.ok)throw Error(result.error)
+  await refresh(file)
+  $('#status').textContent=remove?'本地已删除':'已生成本地页面'
+ }catch(e){$('#status').textContent=e.message}
+ finally{busy=false;form.inert=false}
+}
+$('#new').onclick=()=>pending()&&edit()
+form.onsubmit=e=>{e.preventDefault();save(false)}
+$('#remove').onclick=()=>{if(confirm('从本地删除《'+current.title+'》及生成的文章页面？'))save(true)}
+refresh()
+</script></html>

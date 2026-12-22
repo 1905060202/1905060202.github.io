@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"build":"node build.js","start":"node editor.js"},"dependencies":{"cheerio":"1.2.0","marked":"18.4.4","sanitize-html":"2.19.0"}}
