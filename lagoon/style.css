@@ -36,11 +36,11 @@ header{position:fixed;z-index:20;inset:0 0 auto;height:60px;pointer-events:none}
 nav,.pageName{grid-area:1/1;transition:transform .38s,opacity .3s,background-color .4s}
 .menu{position:relative}
 .menu>a{display:block;padding:6px 10px 6px 18px;font-weight:700;letter-spacing:8px;border-radius:30px}
-.fly{position:absolute;left:50%;top:calc(100% + 6px);transform:translate(-50%,-6px) scale(.91);padding:6px;opacity:0;visibility:hidden;pointer-events:none;border:1px solid var(--tone);background:var(--paper);transition:.3s}
-.fly:before{content:"";height:12px;position:absolute;bottom:100%;width:100%}
+.fly{color:var(--ink);position:absolute;left:50%;top:calc(100% + 6px);transform:translate(-50%,-6px) scale(.91);padding:6px;opacity:0;visibility:hidden;pointer-events:none;border:1px solid var(--tone);background:var(--paper);transition:.3s}
+.fly:before{content:"";left:0;height:12px;position:absolute;bottom:100%;width:100%}
 .fly a{display:flex;align-items:center;gap:9px;padding:10px 17px;font-size:15px;border-radius:30px;font-weight:600}
-.menu:is(:hover,:focus-within) .fly{visibility:visible;opacity:1;pointer-events:auto;transform:translate(-50%,0) scale(1)}
-.menu:is(:hover,:focus-within)>a,.fly a:hover,.round:hover,.actions>:hover,.pager button:hover,.dock button:hover,.years :is(a,button):hover,.cloud a:hover{background:var(--tone);color:white}
+:is(nav:not(.enhanced) .menu:hover,.menu.expanded,.menu:focus-within) .fly{visibility:visible;opacity:1;pointer-events:auto;transform:translate(-50%,0) scale(1)}
+:is(nav:not(.enhanced) .menu:hover,.menu.expanded,.menu:focus-within)>a,.fly a:hover,.round:hover,.actions>:hover,.pager button:hover,.dock button:hover,.years :is(a,button):hover,.cloud a:hover{background:var(--tone);color:white}
 .pageName{padding-inline:20px;max-width:min(48vw,720px);overflow:hidden;text-overflow:ellipsis;font-weight:700;opacity:0;pointer-events:none;transform:translateY(16px) scale(.9)}
 .down:not(:has(.center:hover,.center:focus-within)) nav{opacity:0;transform:translateY(-25px);pointer-events:none}
 .down:not(:has(.center:hover,.center:focus-within)) .pageName{opacity:1;transform:none;pointer-events:auto}

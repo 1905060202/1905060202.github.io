@@ -117,7 +117,7 @@ function page(url,title,html,type='inner',tone='#4361de',desc='虽千万人吾�
 <title>${title?esc(title)+' · ':''}${site}</title><meta name="description" content="${esc(desc)}"><meta name="theme-color" content="${tone}"><link rel="canonical" href="${base}/${esc(canonical)}">
 <meta property="og:title" content="${esc(title||site)}"><meta property="og:image" content="${base}/lagoon/ning.webp"><link rel="icon" href="/lagoon/logo.svg"><link rel="alternate" type="application/rss+xml" href="/feed.xml">
 <script>try{document.documentElement.dataset.theme=localStorage.theme||'day';document.documentElement.classList.toggle('single',localStorage.single==='true')}catch{}</script>
-<link rel="stylesheet" href="/lagoon/style.css?v=22"><script defer src="/lagoon/main.js?v=22"></script></head>
+<link rel="stylesheet" href="/lagoon/style.css?v=23"><script defer src="/lagoon/main.js?v=23"></script></head>
 <body class="${type}" data-title="${esc(title||site)}">${navigation}${html}${footer}
 <div class="dock">${type==='reading'?btn('outline','list','文章目录')+btn('listen','mic','朗读正文'):''}${btn('theme','moon','切换明暗')}<button id="radio" class="glass" title="播放或暂停小宁电台">${ico('music-2')}<span>小宁电台</span></button></div>
 <button id="helper" title="小宁的工具箱" aria-label="小宁的工具箱"><img src="/lagoon/ning.webp" alt=""></button>

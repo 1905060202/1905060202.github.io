@@ -735,3 +735,31 @@ if(article){
  addEventListener('scroll',()=>{clearTimeout(rememberTimer);rememberTimer=setTimeout(remember,340)},{passive:true})
  addEventListener('pagehide',remember)
 }
+
+// Keep a wide flyout open while crossing the gap diagonally.
+{
+ const nav=$('header nav'), menus=all('.menu',nav)
+ let active,timer
+ function open(item){
+  clearTimeout(timer)
+  active?.classList.remove('expanded')
+  active=item
+  active?.classList.add('expanded')
+ }
+ for(const item of menus){
+  item.addEventListener('pointerenter',e=>{
+   if(e.pointerType==='touch')return
+   clearTimeout(timer)
+   if(!active||active===item)open(item)
+   else timer=setTimeout(()=>open(item),165)
+  })
+  item.addEventListener('pointerleave',()=>{
+   clearTimeout(timer)
+   timer=setTimeout(()=>open(null),200)
+  })
+  item.addEventListener('focusin',()=>open(null))
+ }
+ nav.addEventListener('keydown',e=>{if(e.key==='Escape'){open(null);document.activeElement.blur()}})
+ nav.classList.add('enhanced')
+ addEventListener('pageshow',()=>open(null))
+}
