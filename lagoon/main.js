@@ -3,7 +3,7 @@ const root=document.documentElement, reduced=matchMedia('(prefers-reduced-motion
 const pref=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
 const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const motion=(el,frames,duration=420)=>{if(!reduced.matches&&!el.closest('.still'))el.animate(frames,{duration,easing:'cubic-bezier(.2,.82,.26,1)'})}
+const motion=(el,frames,duration=420)=>{if(!reduced.matches&&!root.classList.contains('motionOff')&&!el.closest('.still'))el.animate(frames,{duration,easing:'cubic-bezier(.2,.82,.26,1)'})}
 const panel=$('#panel'),body=$('section',panel)
 function show(html,cls=''){
  panel.className=cls
@@ -20,37 +20,50 @@ $('#theme').onclick=()=>{
 }
 let catalog,full
 const get=(url)=>fetch('/'+url).then(r=>{if(!r.ok)throw Error(r.status);return r.json()})
-const load=()=>catalog??=get('lagoon/index.json?v=22').catch(err=>{catalog=null;throw err})
+const load=()=>catalog??=get('lagoon/index.json?v=28').catch(err=>{catalog=null;throw err})
 function entries(ps){return ps.map(p=>`<a href="/${esc(p.path)}" class="entry"><time>${esc(p.day)}</time>${esc(p.title)}</a>`).join('')||'<p>这里还没有文章。</p>'}
 const saved=()=>pref('saved',[])
+const withEssays=ps=>ps.flatMap(p=>p.hasEssay?[p,{...p,path:'essays/'+p.slug+'/',title:p.title+' · 随笔',text:p.essayText||''}]:[p])
 if($('#lucky'))$('#lucky').onclick=async()=>{
  const ps=await load()
  location.href='/'+ps[Math.floor(Math.random()*ps.length)].path
 }
 const feature=$('#feature')
+if(pref('paused',false))root.classList.add('motionOff')
 if(feature){
+ let plume=[-500,-500,0],aim=[-500,-500,0],ripples=[],lastRipple=-1
+ feature.addEventListener('pointermove',e=>{
+  const b=feature.getBoundingClientRect()
+  aim=[e.clientX-b.left,e.clientY-b.top,1]
+  if(!scene&&aim[1]>h*.71&&t-lastRipple>.14){ripples.push([t,...aim]);lastRipple=t}
+ },{passive:true})
+ feature.addEventListener('pointerleave',()=>aim[2]=0)
  let scene=0,t=0,playing=!pref('paused',reduced.matches),visible=true,frame,last,points=[]
  const seal=$('#seal'),controls=all('.scenes button'),cv=$('canvas'),ctx=cv.getContext('2d')
  function switchTo(i){
-  scene=(i+5)%5; tint(scene)
+  scene=(i+controls.length)%controls.length; tint(scene)
+  all('.backdrop',feature).forEach(img=>img.classList.toggle('current',Number(img.dataset.stage)===scene))
+  seal.disabled=scene!==0
+  seal.tabIndex=scene?-1:0
   feature.dataset.scene=scene
   controls.forEach((el,j)=>{
    el.setAttribute('aria-pressed',j===scene)
    all('.slide')[j].hidden=all('img',seal)[j].hidden=j!==scene
   })
   motion($('.copy'),[{transform:'translateY(16px)',opacity:.2},{transform:'none',opacity:1}])
-  motion($('#island'),[{transform:'translateY(10%) rotate(6deg) scale(.88)',opacity:.1},{transform:'translateY(-3%) scale(1.03)',opacity:1,offset:.65},{transform:'none'}],680)
+  if(scene===0)motion($('#island'),[{transform:'translateY(10%) rotate(6deg) scale(.88)',opacity:.1},{transform:'translateY(-3%) scale(1.03)',opacity:1,offset:.65},{transform:'none'}],680)
   draw()
  }
  controls.forEach((b,i)=>b.onclick=()=>switchTo(i))
  let begin,stopTap=0
  feature.addEventListener('click',e=>{if(performance.now()<stopTap){e.stopImmediatePropagation();e.preventDefault()}},true)
+ feature.addEventListener('dragstart',e=>e.preventDefault())
  feature.addEventListener('pointercancel',()=>begin=null)
   feature.addEventListener('pointerdown',e=>{begin=[e.clientX,e.clientY]})
  feature.addEventListener('pointerup',e=>{
   if(!begin)return
   let dx=begin[0]-e.clientX
-  if(Math.abs(dx)>50&&Math.abs(e.clientY-begin[1])<Math.abs(dx)*.65){stopTap=performance.now()+300;switchTo(scene+Math.sign(dx))}
+  if(Math.abs(dx)>50&&Math.abs(e.clientY-begin[1])<Math.abs(dx)*.65){stopTap=performance.now()+230;switchTo(scene+Math.sign(dx))}
   begin=null
  })
  feature.addEventListener('keydown',e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){switchTo(scene+(e.key==='ArrowRight'?1:-1));controls[scene].focus()}})
@@ -63,6 +76,17 @@ if(feature){
  let w,h
  function draw(){
   ctx.clearRect(0,0,w,h)
+  plume=plume.map((n,i)=>n+(aim[i]-n)*.3)
+  if(scene){
+   weather(ctx,scene,w,h,t,plume)
+   return
+  }
+  ripples=ripples.filter(([a])=>t-a<1.1)
+  for(const [a,x,y] of ripples){
+   const age=(t-a)/1.1
+   ctx.strokeStyle='rgba(230,254,255,'+(.7*(1-age))+')'
+   ctx.beginPath();ctx.ellipse(x,y,age*58,age*16,0,0,7);ctx.stroke()
+  }
   for(let i=1;i<=115;i++){
    const a=t*(.45+i%5*.2)+i*16,x=(i*.618034%1)*w+Math.cos(a*.3)*8
    const y=scene===1?(i*.414%1)*h:h*(.78+.215*(i*.414%1))+Math.sin(a)*2
@@ -92,13 +116,13 @@ if(feature){
   $('#motion').setAttribute('aria-label',playing?'暂停动画':'播放动画')
   draw();frame=requestAnimationFrame(tick)
  }
- $('#motion').onclick=()=>{playing=!playing;put('paused',!playing);refresh()}
+ $('#motion').onclick=()=>{playing=!playing;put('paused',!playing);root.classList.toggle('motionOff',!playing);refresh()}
  new ResizeObserver(()=>{w=cv.offsetWidth;h=cv.offsetHeight;let scale=Math.min(devicePixelRatio,2);cv.width=w*scale;cv.height=h*scale;ctx.scale(scale,scale);draw()}).observe(feature)
  new IntersectionObserver(([e])=>{visible=e.isIntersecting;refresh()}).observe(feature)
  document.addEventListener('visibilitychange',refresh);reduced.addEventListener('change',refresh)
 
  function tint(n){
-  const c=['#087c9d','#24428b','#b4572a','#157769','#984976'][n]
+  const c=['#087c9d','#135377','#a44623','#116853','#a75154'][n]
   root.style.setProperty('--tone',c)
   $('meta[name="theme-color"]').content=c
   points.length=0
@@ -218,8 +242,10 @@ if($('article')){
  const sizes=['','20px','22px','16px']
  function size(n){root.style.setProperty('--size',sizes[n]);put('size',n)}
  size(pref('size',0));$('#size').onclick=()=>size((pref('size',0)+1)%sizes.length)
- all('article img').forEach(img=>{
-  img.onclick=e=>{e.preventDefault();show('<img alt="文章插图">','lightbox');$('img',body).src=img.src}
+ const illustrations=all('article img')
+ illustrations.forEach(img=>{
+  img.onclick=e=>{e.preventDefault();openGallery(img,illustrations.filter(el=>el.isConnected))}
+  if(!img.closest('a')){img.tabIndex=0;img.setAttribute('role','button');img.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();img.click()}}}
   const failed=()=>{if(!img.isConnected)return;const a=document.createElement('a');a.href=img.src;a.textContent='原图未加载 · '+(img.alt||'打开原图');a.target='_blank';a.rel='noreferrer';img.replaceWith(a)}
   img.onerror=failed;if(img.complete&&!img.naturalWidth)failed()
  })
@@ -246,7 +272,7 @@ const markRead=()=>{
 if($('article'))put('trail',[key,...historyList().filter(x=>x!==key)].slice(0,300))
 markRead()
 window.addEventListener('pageshow',markRead)
-const jumpTop=()=>scrollTo({top:0,behavior:reduced.matches?'instant':'smooth'})
+const jumpTop=()=>goToY(0)
 const label=$('.pageName'),up=$('#toTop')
 label.textContent=doc.dataset.title;up.onclick=label.onclick=jumpTop
 const tocLinks=all('.toc a').map(a=>[a,document.getElementById(decodeURIComponent(a.hash.slice(1)))]).filter(([,e])=>e)
@@ -257,11 +283,16 @@ function scrollUI(){
  doc.classList.toggle('scrolled',far)
  if(Math.abs(y-lastY)>4||!far){doc.classList.toggle('down',far&&y>lastY);lastY=y}
  percent=Math.round(y/Math.max(1,root.scrollHeight-innerHeight)*100)
- up.textContent=up.matches(':hover')?'返回顶部':Math.min(percent,100)
+ const value=up.matches(':hover')?'返回顶部':Math.max(0,Math.min(percent,100)).toString()
+ if(up.textContent!==value)up.textContent=value
+ if(doc.classList.contains('reading'))updateChapter(y)
  if(tocLinks.length){
-  const active=tocLinks.filter(([,e])=>e.getBoundingClientRect().top<130).at(-1)?.[0]||tocLinks[0][0]
+  let ci=0,cj=tocLinks.length
+  while(ci+1<cj){const m=(ci+cj)>>1;if(tocLinks[m][1].getBoundingClientRect().top<135)ci=m;else cj=m}
+  const active=tocLinks[ci][0]
   if(lastActive!==active){
-   lastActive?.classList.remove('active');active.classList.add('active');lastActive=active
+   lastActive?.classList.remove('active');lastActive?.removeAttribute('aria-current')
+   active.classList.add('active');active.setAttribute('aria-current','location');lastActive=active
    const list=active.parentElement
    list.scrollTop=active.offsetTop-list.offsetTop-list.clientHeight/2
   }
@@ -281,7 +312,7 @@ if($('#shift')){
 }
 let pointerFrame=0,eventPos
 document.addEventListener('pointermove',e=>{
- if(e.pointerType==='touch'||reduced.matches)return
+ if(e.pointerType==='touch'||reduced.matches||root.classList.contains('motionOff'))return
  eventPos=e
  if(pointerFrame)return
  pointerFrame=requestAnimationFrame(()=>{
@@ -298,13 +329,32 @@ document.addEventListener('pointermove',e=>{
 },{passive:true})
 feature?.addEventListener('pointerleave',()=>{feature.style.setProperty('--tx','0px');feature.style.setProperty('--ty','0px')})
 const routeCover=(target,vt)=>{
- if(reduced.matches||!target||!vt)return
+ if(!vt)return
+ if(reduced.matches||root.classList.contains('motionOff')){vt.skipTransition();return}
+ if(!target)return
  target.style.viewTransitionName='article-cover'
- vt.finished.finally(()=>target.style.removeProperty('view-transition-name'))
+ const complete=()=>target.style.removeProperty('view-transition-name')
+ vt.ready.catch(()=>{})
+ vt.finished.then(complete,complete)
 }
-const matchCover=url=>url&&all('a[href] .cover').find(el=>el.closest('a').pathname===new URL(url).pathname&&el.getBoundingClientRect().width)
-addEventListener('pageswap',e=>routeCover(matchCover(e.activation?.entry?.url)||$('#jacket .cover'),e.viewTransition))
-addEventListener('pagereveal',e=>routeCover($('#jacket .cover')||matchCover(window.navigation?.activation?.from?.url),e.viewTransition))
+function matchCover(url){
+ if(!url)return
+ const path=new URL(url).pathname
+ const covers=all('a[href] .cover,a.spotHero img,a.vignette img').filter(el=>{
+  if(el.closest('a').pathname!==path)return false
+  const r=el.getBoundingClientRect()
+  return r.width&&r.bottom>0&&r.top<innerHeight
+ })
+ return covers.find(el=>el.closest(':focus,:hover'))||covers[0]
+}
+const mastArt=()=>$('.panorama')||$('#jacket .cover')
+let departure
+document.addEventListener('click',e=>{
+ const a=e.target.closest('a')
+ departure=a&&(a.matches('.slide')?feature:a.querySelector('.cover,.vignette img,.spotHero img'))
+},true)
+addEventListener('pageswap',e=>routeCover(departure||matchCover(e.activation?.entry?.url)||mastArt(),e.viewTransition))
+addEventListener('pagereveal',e=>{departure=null;routeCover(mastArt()||matchCover(window.navigation?.activation?.from?.url),e.viewTransition)})
 const pager=$('.pager')
 if(pager){
  const list=$('#feed')||$('#archive'),cards=[...list.children],size=20,max=Math.ceil(cards.length/size)
@@ -346,7 +396,7 @@ function search(){
   }).filter(([,v])=>v).sort((a,b)=>b[1]-a[1]).map(([p])=>p)
   result.innerHTML=words.length?`<h3>${matches.length} 篇匹配</h3>`+(matches.length?thumbs(matches):'没有找到，换个关键词试试。'):`<h3>最近发布</h3>${thumbs(items.slice(0,6))}<h3>重读旧文</h3>${thumbs(items.filter(p=>!p.slug).filter((p,i)=>i%23===0).slice(0,6))}<h3>常用标签</h3><div class="cloud">${$('.cloud')?.innerHTML||'<a href="/tags/">浏览全部标签</a>'}</div>`
  }
- ;(full??=get('content.json?v=22')).then(ps=>{items=ps;render()}).catch(()=>{full=null;result.textContent='索引暂时无法加载，请重新打开搜索。'})
+ ;(full??=get('content.json?v=28')).then(ps=>{items=withEssays(ps);render()}).catch(()=>{full=null;result.textContent='索引暂时无法加载，请重新打开搜索。'})
  input.oninput=render
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('a',result)?.click()}
 }
@@ -369,20 +419,21 @@ async function board(){
  const area=$('.boardGrid')
  try{
  const ps=await load()
- const history=historyList().map(k=>ps.find(p=>p.path===k)).filter(Boolean)
- area.innerHTML=`<div class="box"><h3>最近 26 周收录</h3>${heatmap(ps)}<a href="/stats/">查看全部统计 ↗</a><h3>最近文章</h3>${mini(ps.slice(0,9))}</div><div class="box"><h3>继续阅读</h3>${mini(history.slice(0,7))||'<small>还没读过文章</small>'}<h3>我的收藏</h3>${mini(ps.filter(p=>saved().includes(p.path)))||'<small>在文章页点击收藏，保存在此浏览器。</small>'}</div><div class="box"><h3>最近讨论</h3><div class="recentThreads"></div><h3>专栏</h3><div class="cloud">${all('nav .menu')[1].lastElementChild.innerHTML}</div><h3>常用快捷键</h3><p>/　搜索文章</p><p>Shift + D　切换明暗</p><p>Esc　关闭面板</p><p>← →　切换精选封面</p></div>`
+ const library=withEssays(ps)
+ const history=historyList().map(k=>library.find(p=>p.path===k)).filter(Boolean)
+ area.innerHTML=`<div class="box"><h3>最近 26 周收录</h3>${heatmap(ps)}<a href="/stats/">查看全部统计 ↗</a><h3>最近文章</h3>${mini(ps.slice(0,9))}</div><div class="box"><h3>继续阅读</h3>${mini(history.slice(0,7))||'<small>还没读过文章</small>'}<h3>我的收藏</h3>${mini(library.filter(p=>saved().includes(p.path)))||'<small>在文章页点击收藏，保存在此浏览器。</small>'}</div><div class="box"><h3>最近讨论</h3><div class="recentThreads"></div><h3>专栏</h3><div class="cloud">${all('nav .menu')[1].lastElementChild.innerHTML}</div><h3>常用快捷键</h3><p>/　搜索文章</p><p>Shift + D　切换明暗</p><p>Esc　关闭面板</p><p>← →　切换精选封面</p></div>`
  const comments=$('.recentThreads',area);comments.textContent='正在读取…'
  issues().then(rows=>comments.innerHTML=rows.slice(0,5).map(t=>`<a class="mini" href="${esc(t.html_url)}">${esc(t.title)}</a>`).join('')||'<a href="/comments/">还没有留言，去留言板 ↗</a>').catch(()=>comments.innerHTML='<a href="/comments/">前往留言板 ↗</a>')
  }catch{area.textContent='暂时无法加载文章，请重试'}
 }
 $('#drawer').onclick=drawer
 $('#console').onclick=board
-$('#helper').onclick=()=>show(`<h2 id="panelTitle">小宁的工具箱</h2>${tools}<h3>逛一逛</h3><div class="actions"><a href="/badges/">徽章墙</a><a href="/stats/">写作日历</a><a href="/comments/">给我留言</a><a href="/about/">关于我</a></div>`)
+$('#helper').onclick=()=>show(`<h2 id="panelTitle">小宁的工具箱</h2>${tools}<h3>逛一逛</h3><div class="actions"><a href="/island/">小宁岛</a><a href="/badges/">徽章墙</a><a href="/stats/">写作日历</a><a href="/comments/">给我留言</a><a href="/about/">关于我</a></div>`)
 document.addEventListener('click',async e=>{
  const a=e.target.closest('a,button')
  if(!a)return
  if(!e.metaKey&&!e.ctrlKey&&a.matches('[href="/saved/"]')){
-  e.preventDefault();const ps=(await load()).filter(p=>saved().includes(p.path))
+  e.preventDefault();const ps=withEssays(await load()).filter(p=>saved().includes(p.path))
   show(`<h2 id="panelTitle">我的收藏</h2><p>保存在这台设备的浏览器里</p>${ps.length?thumbs(ps):'在文章页点击“收藏”，就能在这里找到它。'}`)
  }else if(a.hasAttribute('data-theme-switch'))theme()
  else if(a.hasAttribute('data-music')){panel.close();$('#radio').click()}
@@ -415,7 +466,7 @@ for(const evt of ['click','scroll','resize'])addEventListener(evt,()=>$('.contex
 
 
 if($('#rotate')){
- const words=['酸味吗？','做梦吗？','看见红色吗？']
+ const words=['尝到酸味吗？','做梦吗？','看见红色吗？']
  let n=0;setInterval(()=>{if(document.hidden||reduced.matches)return;$('#rotate').textContent=words[++n%words.length];motion($('#rotate'),[{translate:'0 10px',opacity:.1},{translate:'none',opacity:1}])},3100)
 }
 if($('#friend')){
@@ -449,8 +500,8 @@ if(article){
   if(!navigator.share)return copyText(canonical)
   try{await navigator.share({text:doc.dataset.title,url:canonical})}catch(err){if(err.name!=='AbortError')copyText(canonical)}
  }
- $('#outline').onclick=()=>show(`<h2 id="panelTitle">文章目录</h2><div class="toc">${$('aside .toc>div:last-child').outerHTML}</div>`)
- $('#jacket').onclick=()=>show($('#jacket').innerHTML,'lightbox')
+ $('#outline').onclick=openOutline
+ $('#jacket').onclick=()=>$('.panorama')?openGallery($('.panorama'),[$('.panorama')]):show($('#jacket').innerHTML,'lightbox')
  const mast=$('.mast')
  mast.addEventListener('pointermove',e=>{
   if(reduced.matches)return
@@ -458,17 +509,20 @@ if(article){
   mast.style.setProperty('--my',e.clientY-mast.getBoundingClientRect().top+'px')
  })
  $('#fold').onclick=()=>$('.digest').classList.toggle('folded')
- const blocks=all('p,h1,h2,h3,h4,li,pre,blockquote',article).filter(el=>el.textContent.trim()&&!el.querySelector('p,li'))
+ const blocks=all('p,h1,h2,h3,h4,li,pre,blockquote,th,td',article).filter(el=>el.textContent.trim()&&!el.querySelector('p,li')&&!el.closest('details.source'))
+ $('#locate input').onfocus=()=>$('#matches').hidden=false
+ $('#locate input').oninput=()=>$('#matches').replaceChildren()
  $('#locate').onsubmit=e=>{
   e.preventDefault()
-  const q=$('input',e.target).value.trim().toLowerCase()
+  const q=$('input',e.target).value.trim().toLowerCase();if(!q)return
   const matches=blocks.filter(p=>p.textContent.toLowerCase().includes(q))
   const area=$('#matches')
+  area.hidden=false
   area.innerHTML=matches.length?`<small>找到 ${matches.length} 段</small>`:'<small>本文没有找到这个词，试试更短的关键词。</small>'
   matches.forEach(p=>{
    const b=document.createElement('button'),t=p.textContent,pos=t.toLowerCase().indexOf(q)
    b.textContent=t.slice(Math.max(0,pos-16),pos+35)
-   b.onclick=()=>{p.scrollIntoView({block:'center'});motion(p,[{background:'var(--soft)'},{background:'var(--line)'},{background:'transparent'}],2500)}
+   b.onclick=()=>{area.hidden=true;goToBlock(p,'center');motion(p,[{background:'var(--soft)'},{background:'var(--line)'},{background:'transparent'}],2500)}
    area.append(b)
   })
  }
@@ -477,7 +531,7 @@ if(article){
  const fragments=blocks.filter(el=>!el.closest('figure,pre,table')).flatMap(el=>(el.textContent.trim().match(/[^。！？；\n]{1,150}[。！？；]?/g)||[]).map(t=>[t,el]))
  let cursor=0,rate=0,reading=false,current,token=0
  function reset(rewind=false){
-  token++;reading=false;speech?.cancel();current?.classList.remove('spoken')
+  token++;reading=false;audioUI();speech?.cancel();current?.classList.remove('spoken')
   if(rewind)cursor=0
   playButtons.forEach(b=>b.textContent=cursor?'继续':'播放')
   $('#voice').textContent='浏览器朗读'
@@ -491,7 +545,7 @@ if(article){
   const u=new SpeechSynthesisUtterance(t),id=++token
   u.lang='zh-CN';u.rate=rates[rate]
   current?.classList.remove('spoken');current=el;el.classList.add('spoken')
-  if(el.getBoundingClientRect().top>innerHeight*.83||el.getBoundingClientRect().bottom<70)el.scrollIntoView({block:'center'})
+  if(el.getBoundingClientRect().top>innerHeight*.83||el.getBoundingClientRect().bottom<70)goToBlock(el,'center')
   const pct=Math.floor(cursor/fragments.length*100)
   $('.player i').style.width=pct+'%';$('#voice').textContent='朗读中 '+pct+'%'
   u.onend=()=>{if(id===token){cursor++;say()}}
@@ -501,11 +555,27 @@ if(article){
  function talk(){
   if(!speech||!fragments.length)return toast('当前设备或文章没有可用的朗读内容')
   if(reading){reset();return}
-  reading=true;$('#stop').hidden=false;playButtons.forEach(b=>b.textContent='暂停');say()
+  reading=true;audioUI();$('#stop').hidden=false;playButtons.forEach(b=>b.textContent='暂停');say()
  }
  playButtons.forEach(b=>b.onclick=talk)
  $('#listen').onclick=talk
+ function audioUI(){
+  $('#listen').setAttribute('aria-pressed',String(reading))
+  $('#listen').setAttribute('aria-label',reading?'暂停朗读':'朗读正文')
+  all('[data-listen-from]').forEach(b=>b.textContent=reading&&b.dataset.listenFrom===activeSpeech?'暂停朗读':'从这里听')
+ }
+ let activeSpeech=''
  $('#speed').onclick=e=>{rate=(rate+1)%rates.length;e.target.textContent=rates[rate]+'×';if(reading){reset();talk()}}
+ article.addEventListener('click',e=>{
+  const b=e.target.closest('[data-listen-from]')
+  if(!b)return
+  if(reading&&activeSpeech===b.dataset.listenFrom)return reset()
+  activeSpeech=b.dataset.listenFrom
+  const line=b.closest('.respond')
+  const start=fragments.findIndex(([,el])=>line.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)
+  if(start<0)return toast('这段内容无法朗读')
+  reset();cursor=start;talk()
+ })
  $('#stop').onclick=()=>reset(true)
  addEventListener('pagehide',()=>{if(reading)reset(true)})
 }
@@ -589,7 +659,7 @@ if($('#comments')){
   if(!text.value.startsWith(quote))text.value=quote+text.value
   counter();getSelection()?.removeAllRanges()
   text.focus({preventScroll:true});text.setSelectionRange(text.value.length,text.value.length)
-  form.scrollIntoView({block:'center'})
+  goToBlock(form,'center')
  }
  $('#preview').onclick=()=>show(`<h2 id="panelTitle">评论预览</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(text.value||'还没有输入评论')}</p>`)
  $('#draft').onclick=()=>{put(cache,text.value);toast(text.value?'草稿已保存在本机':'草稿已清空')}
@@ -634,14 +704,19 @@ if($('#comments')){
 }
 
 if($('#savedList'))load().then(ps=>{
- const items=ps.filter(p=>saved().includes(p.path))
+ const items=withEssays(ps).filter(p=>saved().includes(p.path))
  $('#savedList').innerHTML=items.length?thumbs(items):'<a href="/archives/">选一篇文章开始收藏 ↗</a>'
 })
 
 // Draw the cover in CSS coordinates so the cursor and the particles share a frame.
 const sky=$('.atmosphere')
 if(sky&&sky.getContext('2d')){
- const ctx=sky.getContext('2d'),art=Number($('#jacket .cover').dataset.art)
+ const ctx=sky.getContext('2d'),art=Number(sky.parentElement.dataset.art)
+ const scene=['genes','beehive','story','intelligence','clean','words','relationships','flame','lottery','feedback','drama','freedom','dice','faith','choices'].indexOf(sky.parentElement.dataset.sceneId)
+ const image=$('.panorama'),point=({5:[.705,.58],7:[.698,.652],8:[.68,.24],9:[.743,.706],10:[.39,.79],12:[.956,.355],13:[.803,.779],14:[.474,.287]})[scene]
+ let lamp=null
+ const relight=()=>{if(point)lamp=lightPoint(image,...point)}
+ image?.addEventListener('load',relight)
  const dots=Array.from({length:78},()=>[Math.random(),Math.random(),Math.random()*6.28])
  let w,h,seen=false,id,t=0,prev=0,x=-500,y=0,px=x,py=y,power=0,inside=false
  const dot=(a,b,r,alpha)=>{
@@ -652,6 +727,12 @@ if(sky&&sky.getContext('2d')){
   const k=1-Math.exp(-dt*.012)
   px+=(x-px)*k;py+=(y-py)*k;power+=(Number(inside)-power)*k
   ctx.clearRect(0,0,w,h)
+  if(scene!==-1){
+   if(scene>4)localWeather(ctx,scene,w,h,t,[px,py,power],lamp)
+   else weather(ctx,scene,w,h,t,[px,py,power])
+   id=requestAnimationFrame(paint)
+   return
+  }
   ctx.fillStyle=ctx.strokeStyle='#fff'
   const narrow=w<761,cy=h*(narrow?.32:.51),cx=w*(narrow?.5:.79)
   const size=Math.min(w/2,320),follow=power*.046
@@ -689,14 +770,14 @@ if(sky&&sky.getContext('2d')){
  }
  function sync(){
   cancelAnimationFrame(id)
-  if(!seen||document.hidden||reduced.matches){ctx.clearRect(0,0,w,h);return}
+  if(!seen||document.hidden||reduced.matches||root.classList.contains('motionOff')){ctx.clearRect(0,0,w,h);return}
   id=requestAnimationFrame(paint)
  }
  new ResizeObserver(([e])=>{
   const d=Math.min(devicePixelRatio,1.5)
   w=e.contentRect.width;h=e.contentRect.height
   sky.width=w*d;sky.height=h*d;ctx.setTransform(d,0,0,d,0,0)
-  sync()
+  relight();sync()
  }).observe(sky)
  new IntersectionObserver(([e])=>{seen=e.isIntersecting;sync()}).observe(sky)
  sky.parentElement.addEventListener('pointermove',e=>{
@@ -705,19 +786,20 @@ if(sky&&sky.getContext('2d')){
  })
  sky.parentElement.addEventListener('pointerleave',()=>inside=false)
  document.addEventListener('visibilitychange',sync);reduced.addEventListener('change',sync)
+ addEventListener('motionchange',sync)
 }
 
 // Remember a paragraph, not a screen coordinate. Reflow and font size can change.
 if(article){
- const slot='resume:'+key,point=pref(slot,null),parts=Array.from(article.children)
+ const slot=($('.turn')?'logResume:':'resume:')+key,point=pref(slot,null),parts=Array.from(article.children)
  let rememberTimer
- if(point&&parts[point.index]&&point.percent>3&&point.percent<99){
+ if(point&&parts[point.index]&&point.percent>=1&&point.percent<100){
   const jump=document.createElement('button')
   jump.textContent='接着读 · '+point.percent+'%'
   jump.id='resume'
   jump.onclick=()=>{
    const part=parts[point.index],r=part.getBoundingClientRect()
-   scrollTo({top:scrollY+r.top+r.height*point.fraction-108})
+   goToY(scrollY+r.top+r.height*point.fraction-108)
    motion(part,[{background:'var(--line)'},{background:'transparent'}],2300)
   }
   $('.meta').append(jump)
@@ -727,10 +809,12 @@ if(article){
   const rect=article.getBoundingClientRect()
   if(rect.top>0||!parts.length)return
   if(rect.bottom<160)return put(slot,null)
-  let index=parts.findIndex(p=>p.getBoundingClientRect().bottom>=110)
+  let low=0,high=parts.length-1
+  while(low<high){const mid=(low+high)>>1;if(parts[mid].getBoundingClientRect().bottom<110)low=mid+1;else high=mid}
+  let index=low
   if(index<0)return
   const r=parts[index].getBoundingClientRect()
-  put(slot,{index,percent:Math.round((110-rect.top)*100/rect.height),fraction:Math.max(0,(110-r.top)/Math.max(1,r.height))})
+  put(slot,{index,percent:Math.max(1,Math.min(99,Math.round((110-rect.top)*100/rect.height))),fraction:Math.min(1,Math.max(0,(110-r.top)/Math.max(1,r.height))),turn:$('.toc .active')?.hash||''})
  }
  addEventListener('scroll',()=>{clearTimeout(rememberTimer);rememberTimer=setTimeout(remember,340)},{passive:true})
  addEventListener('pagehide',remember)
@@ -763,3 +847,398 @@ if(article){
  nav.classList.add('enhanced')
  addEventListener('pageshow',()=>open(null))
 }
+
+// The panorama stays still. Independent light, pollen and ripples share its coordinates.
+// Anchor simulated light in image space, including object-fit cropping on a phone.
+function lightPoint(img,u,v){
+ if(!img?.naturalWidth)return null
+ const [x,y]=getComputedStyle(img).objectPosition.split(' ').map(n=>parseFloat(n)/100)
+ const w=img.offsetWidth,h=img.offsetHeight,scale=Math.max(w/img.naturalWidth,h/img.naturalHeight)
+ return [x*w+(u-x)*img.naturalWidth*scale,y*h+(v-y)*img.naturalHeight*scale]
+}
+function localWeather(ctx,scene,w,h,t,near,lamp){
+ if(!w||!h)return
+ const [mx,my,power]=near
+ const snow=scene===7,rain=scene===6,comet=scene===8,sea=scene===11||scene===5
+ ctx.save()
+ const count=Math.min(190,18+Math.floor(w*h/(rain?2250:snow?5150:7050)))
+ const light=sea?'#fffbdc':rain?'#dceffd':snow||comet?'#ebf9ff':scene===10?'#ffd2b0':'#ffdd8e'
+ ctx.fillStyle=ctx.strokeStyle=light
+ ctx.globalCompositeOperation=rain||snow?'source-over':'lighter'
+ for(let i=1;i<count;i++){
+  const f=i*2.35,u=i*.618033%1,v=i*.754877%1,s=.54+i%7*.097,clock=t*s+f
+  let x=u*w+Math.sin(clock*.53)*18,y=v*h+Math.cos(clock*.6)*16
+  let radius=.6+v*1.18,alpha=.095+.09*Math.cos(clock)
+  if(rain){
+   y=h*((v+t*1.12*s)%1)
+   x=w*u-y*.09+24
+   alpha=.13+u*.13
+   if(x>.54*w&&x<.89*w&&y>.25*h&&i%4)continue
+  }else if(snow){
+   y=h*((v+t*.12*s)%1)
+   x=w*u+Math.sin(clock)*23-.08*y
+   radius=.75+1.45*(i%3)*.66
+   alpha=.29+.23*Math.cos(clock)
+  }else if(sea){
+   if(scene===11&&u>.45&&u<.92&&v>.32&&v<.87)continue
+   if(scene===5){x=u*w*.53;y=h*(.57+.43*v)}
+   radius=1.25+1.2*Math.sin(clock*2.5)
+   alpha=.2+.17*Math.cos(clock*2.6)
+  }else if(comet){
+   x=u*w;y=v*h*.74
+   alpha=.28+Math.cos(clock)*.24
+  }else if(scene===14){
+   x=w*((u+t*.018*s)%1)
+   y=h*(.42+.59*v)+Math.sin(clock)*22
+   alpha=.34+.28*Math.cos(clock)
+  }else{
+   x=w*(u*.74+.21)+Math.sin(clock)*13
+   y=h*((v+1-t*.033*s%1)%1)
+  }
+  const dx=x-mx,dy=y-my,k=power*Math.max(0,1-Math.hypot(dx,dy)/136)
+  x+=dx*k*.48;y+=dy*k*.48
+  ctx.globalAlpha=Math.min(.92,alpha+k*.53)
+  ctx.beginPath()
+  if(rain){ctx.moveTo(x,y);ctx.lineTo(x-1.5*s,y+17*s)}
+  else if(sea)ctx.ellipse(x,y,radius*3,.48+.4*k,0,0,7)
+  else ctx.arc(x,y,radius+.8*k,0,7)
+  if(rain)ctx.stroke()
+  else ctx.fill()
+ }
+ if(comet){
+  const age=t%8.4
+  if(age<1.3){
+   const x=w*(.06+age*.36),y=h*(.05+age*.23)
+   const glow=ctx.createLinearGradient(x-85,y-17,x,y)
+   glow.addColorStop(0,'#c7fbff00');glow.addColorStop(1,'#fffdd7')
+   ctx.globalAlpha=Math.sin(Math.PI*age/1.3)*.75
+   ctx.lineWidth=1.5;ctx.strokeStyle=glow
+   ctx.beginPath();ctx.moveTo(x-85,y-17);ctx.lineTo(x,y);ctx.stroke()
+  }
+ }
+ if(sea||rain){
+  for(let i=0;i<6;i++){
+   const age=(t*(rain?.86:.34)+.156*i)%1
+   const x=(.05+.067*i)*w,y=h*(.74+.086*(i%3))
+   ctx.strokeStyle=light;ctx.globalAlpha=.29*(1-age)
+   ctx.beginPath();ctx.ellipse(x,y,age*31,age*8,0,0,7);ctx.stroke()
+  }
+ }
+ if(lamp){
+  const [x,y]=lamp
+  const approach=power*Math.max(0,1-Math.hypot(mx-x,my-y)/115)
+  const flicker=.45+.23*Math.sin(t*5)+.12*Math.cos(t*13)+.1*Math.cos(t*25)
+  const r=Math.max(35,h*(.085+flicker*.056+approach*.13))
+  const g=ctx.createRadialGradient(x,y,0,x,y,r)
+  const cool=scene===5||scene===9||scene===10
+  g.addColorStop(0,cool?'#bcf6ff':'#ffb958')
+  g.addColorStop(1,cool?'#58baff00':'#ffac4600')
+  ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.08+flicker*.2+approach*.36
+  ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r)
+ }
+ ctx.restore()
+}
+
+
+function weather(ctx,scene,w,h,time,near){
+ if(!w||!h)return
+ const [mx,my,force]=near||[-1000,-1000,0]
+ ctx.save()
+ const lagoon=scene===0,fireflies=scene===1,coast=scene===2,cabin=scene===3,petals=scene===4
+ const count=Math.min(124,Math.ceil(w*h/4800)+22)
+ const color=fireflies?'#ffe897':cabin?'#8cfbea':coast?'#ffe8bb':petals?'#ffddc9':'#ceeaff'
+ ctx.fillStyle=ctx.strokeStyle=color
+ ctx.globalCompositeOperation=petals?'source-over':'lighter'
+ for(let i=1;i<=count;i++){
+  const u=(i*.6180339)%1,v=(i*.7548776)%1,seed=i*2.35,speed=.37+(i%6)*.085
+  const clock=time*speed+seed
+  let x=u*w+Math.cos(clock)*8,y=v*h+Math.sin(clock)*6
+  let size=.65+v,alpha=.26+Math.sin(clock*1.8)*.2
+  if(fireflies){
+   y=h*(.4+.59*v)+24*Math.sin(clock*1.4)
+   x+=26*Math.sin(clock*.88)
+   size*=1.4
+  }else if(coast){
+   x=w*((u-.43*time*speed%1+1)%1)
+   y=h*(.82+.19*v)
+   size*=2
+  }else if(cabin){
+   x+=16*Math.cos(clock*.8)
+   y=h*(.44+.24*v)
+   alpha*=.58
+  }else if(petals){
+   if(i%3)continue
+   x=w*((u+.027*time*speed)%1)+14*Math.sin(clock)
+   y=h*((time*speed*.078+v)%1)
+   size*=3.3
+  }
+  const dx=x-mx,dy=y-my,a=force*Math.max(0,1-Math.hypot(dx,dy)/154)
+  x+=a*dx*.75;y+=a*dy*.75
+  ctx.globalAlpha=Math.min(.95,alpha+a*.64)
+  ctx.beginPath()
+  if(petals)ctx.ellipse(x,y,size,Math.abs(Math.sin(clock))*2+.38,clock,0,Math.PI*2)
+  else if(coast||lagoon&&v>.7)ctx.ellipse(x,y,3*size,.6+1.4*a,0,0,Math.PI*2)
+  else ctx.arc(x,y,size+a*1.7,0,Math.PI*2)
+  ctx.fill()
+  if(fireflies||a>.46||lagoon&&v<.55&&i%9===0){
+   ctx.globalAlpha*=.19
+   ctx.beginPath();ctx.arc(x,y,3*size+a*3,0,Math.PI*2);ctx.fill()
+  }
+ }
+ if(lagoon||petals){
+  for(let i=0;i<4;i++){
+   const t=(time*.19+i*.249)%1
+   ctx.globalAlpha=(1-t)*.32
+   ctx.beginPath();ctx.ellipse(w*(.585+.113*i),h*(.78+.045*(i%3)),w*t*.059,11*t,0,0,7);ctx.stroke()
+  }
+ }
+ ctx.restore()
+}
+
+function goToY(top){
+ const quiet=reduced.matches||root.classList.contains('motionOff')
+ const far=Math.abs(top-scrollY)>2.5*innerHeight
+ scrollTo({top:Math.max(0,top),behavior:quiet||far?'instant':'smooth'})
+ if(far&&!quiet){
+  const surface=$('.paper')||$('main')
+  if(surface)motion(surface,[{opacity:.55},{opacity:1}],270)
+ }
+}
+function goToBlock(target,where='start'){
+ const r=target.getBoundingClientRect()
+ const offset=where==='center'&&r.height<innerHeight-180?(innerHeight-r.height)*.5:98
+ goToY(scrollY+r.top-offset)
+}
+
+function openOutline(){
+ if(!recordSlug){
+  show(`<h2 id="panelTitle">文章目录</h2><div class="toc">${$('aside .toc>div:last-child').outerHTML}</div>`,'outlinePanel')
+ }else{
+  const headings=all('.turn, [id^="part-"]',article)
+  const here=headings.findLast(h=>h.getBoundingClientRect().top<135)
+  const parts=turnHeads.map(()=>[])
+  let index=-1
+  for(const h of headings)if(h.classList.contains('turn'))index++;else if(index>=0)parts[index].push(h)
+  const name=h=>h.textContent.trim().replace(/\s+/g,' ')
+  const anchor=(h,text)=>`<a href="#${esc(h.id)}"${h===here?' class="active" aria-current="location"':''}>${esc(text||name(h))}</a>`
+  const list=turnHeads.map((h,i)=>{
+   if(!parts[i].length)return `<div class="oneTurn">${anchor(h)}</div>`
+   return `<details ${currentChapter===i?'open':''}><summary><span>${esc(name(h))}</span><small>${parts[i].length} 节</small></summary>
+    ${anchor(h,'从提问读起')+parts[i].map(t=>anchor(t)).join('')}</details>`
+  }).join('')
+  show(`<h2 id="panelTitle">文章目录</h2><div class="sectionFilter"><input type="search" aria-label="搜索本篇小标题" placeholder="查找 ${headings.length-turnHeads.length} 个小标题"></div><div class="toc"><div class="parts">
+  <a href="#article-container">正文开头</a>${list}<a href="#further">延伸阅读</a><a href="#comments">评论</a></div></div><p hidden class="nothing">没有找到这个小标题。</p>`,'outlinePanel')
+  const input=$('input',body),set=all('.parts>details,.parts>.oneTurn',body)
+  input.oninput=()=>{
+   const term=input.value.trim().toLowerCase()
+   for(const [i,group] of set.entries()){
+    const match=!term||name(turnHeads[i]).toLowerCase().includes(term)
+    const entries=all('a',group)
+    for(const a of entries)a.hidden=!match&&!a.textContent.toLowerCase().includes(term)
+    group.hidden=!entries.some(a=>!a.hidden)
+    if(group.tagName==='DETAILS')group.open=term?!group.hidden:i===currentChapter
+   }
+   all('.parts>a',body).forEach(a=>a.hidden=!!term)
+   $('.nothing',body).hidden=set.some(group=>!group.hidden)
+   $('.parts',body).scrollTop=0
+  }
+  input.onkeydown=e=>{
+   if(e.key==='Enter'&&!e.isComposing)$('.parts details[open] a:not([hidden]),.parts .oneTurn a:not([hidden])',body)?.click()
+  }
+ }
+ const active=$('.active',body),list=$('.toc>div',body)
+ if(active)list.scrollTop=active.getBoundingClientRect().top-list.getBoundingClientRect().top-list.clientHeight*.36
+}
+function chapterScenery(){
+ const button=document.createElement('button')
+ button.className='chapterWindow reactive'
+ button.setAttribute('aria-label','查看每轮小标题')
+ const places=recordSlug==='genes'?['genes','beehive','intelligence']:recordSlug==='clean'?['clean']:[]
+ const mounts=places.map(key=>`<img src="/lagoon/worlds/${key}-mini.webp" alt="" data-place="${key}">`)
+ button.innerHTML=mounts.join('')+'<span>分节目录 <i>↗</i></span><small></small><b></b>'
+ $('aside .toc .line').after(button)
+ button.onclick=openOutline
+ if(!places.length)button.classList.add('simple')
+ const bar=$('b',button),place=$('small',button)
+ const base=root.style.getPropertyValue('--tone'),theme=$('meta[name="theme-color"]')
+ let previous
+ return (idx,fraction)=>{
+  if(idx!==previous){
+   const key=recordSlug==='genes'?(idx===6?'beehive':idx===7?'intelligence':'genes'):recordSlug
+   const tone=key==='beehive'?'#145877':key==='intelligence'?'#126850':base
+   all('img',button).forEach(img=>img.classList.toggle('here',img.dataset.place===key))
+   if(theme.content!==tone){
+    root.style.setProperty('--tone',tone)
+    theme.content=tone
+   }
+   previous=idx
+  }
+  const pct=idx===-1?'':'本轮 '+Math.round(fraction*100)+'%'
+  if(place.textContent!==pct)place.textContent=pct
+  bar.style.transform='scaleX('+fraction+')'
+ }
+}
+
+function openGallery(img,images){
+ let index=images.indexOf(img)
+ const count=images.length
+ const stop=new AbortController(),opts={signal:stop.signal}
+
+ show(`<div class="stage"><img alt=""></div><div class="framebar"><button id="backImage" aria-label="上一张">‹</button><span id="frameCount"></span><button id="forwardImage" aria-label="下一张">›</button><button id="zoomImage">放大</button></div><div class="frameTitle" id="panelTitle"></div>`,'gallery')
+ const stage=$('.stage',body),figure=$('img',stage),zoom=$('#zoomImage')
+ function scale(large){
+  stage.classList.toggle('magnified',large)
+  zoom.textContent=large?'适应窗口':'放大'
+  zoom.setAttribute('aria-pressed',large)
+  if(large){
+   stage.scrollLeft=(stage.scrollWidth-stage.clientWidth)/2
+   stage.scrollTop=0
+  }
+ }
+ function display(delta){
+  index=(index+delta+count)%count
+  const source=images[index]
+  stage.classList.toggle('vector',source.closest('.diagram')!=null)
+  figure.alt=source.alt||'文章插图'
+  figure.src=source.currentSrc||source.src
+  scale(false)
+  $('#backImage').hidden=$('#forwardImage').hidden=count===1
+  $('#frameCount').textContent=count===1?'':(index+1)+' / '+count
+  $('#panelTitle',body).textContent=(source.closest('.plates')?'重绘插图 · ':'')+(source.alt||'')
+  motion(figure,[{opacity:.3,translate:delta*20+'px 0'},{opacity:1,translate:'none'}],335)
+ }
+ display(0)
+ $('#backImage').onclick=()=>display(-1)
+ $('#forwardImage').onclick=()=>display(1)
+ zoom.onclick=()=>scale(!stage.classList.contains('magnified'))
+ let swipe
+ stage.onpointerdown=e=>{swipe=[e.clientX,e.clientY]}
+ stage.onpointerup=e=>{
+  if(!swipe)return
+  const dx=e.clientX-swipe[0],dy=e.clientY-swipe[1]
+  if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)&&!stage.matches('.magnified')&&count>1)display(dx<0?1:-1)
+  else if(e.target===figure&&Math.hypot(dx,dy)<7)zoom.click()
+  else if(e.target===stage&&Math.hypot(dx,dy)<7)panel.close()
+  swipe=null
+ }
+ figure.draggable=false
+ panel.addEventListener('keydown',e=>{
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();display(e.key==='ArrowRight'?1:-1)}
+  if(e.key==='+'||e.key==='=')scale(true)
+  if(e.key==='-')scale(false)
+ },opts)
+ panel.addEventListener('close',()=>stop.abort(),{once:true})
+}
+
+const recordSlug=doc.classList.contains('transcript')?key.split('/')[1]:null
+const turnHeads=recordSlug?all('article .turn'):[]
+const phaseBar=article?document.createElement('div'):null
+const clockLabel=article?document.createElement('button'):null
+const readerPace=article?document.createElement('span'):null
+let currentChapter=-2,percentCached=-1,controlTimer,updateWindow
+if(article){
+ const returnControls=()=>doc.classList.add('controlsShown')
+ addEventListener('scroll',()=>{
+  if(innerWidth>1000)return
+  clearTimeout(controlTimer)
+  doc.classList.remove('controlsShown')
+  controlTimer=setTimeout(returnControls,360)
+ },{passive:true})
+ document.addEventListener('touchend',()=>{if(doc.classList.contains('inText'))returnControls()},{passive:true})
+}
+if(article){
+ phaseBar.className='readProgress';phaseBar.setAttribute('aria-hidden','true')
+ $('header').append(phaseBar)
+ clockLabel.id='position';clockLabel.className='glass'
+ clockLabel.setAttribute('aria-label','查看阅读位置和目录')
+ clockLabel.onclick=openOutline
+ $('.dock').insertBefore(clockLabel,$('#listen'))
+ const headline=document.createElement('span')
+ headline.textContent='正文'
+ clockLabel.append(headline,readerPace)
+ if(recordSlug){
+  const controls=document.createElement('div')
+  controls.className='turnStep'
+  controls.innerHTML='<button aria-label="上一轮">‹</button><span></span><button aria-label="下一轮">›</button>'
+  $('.toc .line').append(controls)
+  updateWindow=chapterScenery()
+  all('button',controls).forEach((b,i)=>b.onclick=()=>{
+   const target=turnHeads[currentChapter+(i?1:-1)]
+   if(target)takeAnchor(target)
+  })
+  all('.respond').forEach((line,i)=>{
+   const speak=document.createElement('button')
+   speak.textContent='从这里听'
+   speak.dataset.listenFrom='turn-'+(i+1)
+   line.insertBefore(speak,$('[data-turn]',line))
+  })
+ }
+ schedule()
+}
+function takeAnchor(target){
+ const hash='#'+encodeURIComponent(target.id)
+ if(location.hash!==hash)history.pushState(null,'',hash)
+ if(panel.open)panel.close()
+ goToBlock(target)
+ if(target.matches('h1,h2,h3,h4')){
+  target.tabIndex=-1;target.focus({preventScroll:true})
+  motion(target,[{background:'var(--soft)'},{background:'transparent'}],1000)
+ }
+}
+document.addEventListener('click',e=>{
+ if(e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey)return
+ const a=e.target.closest('a[href^="#"]')
+ if(!a||!article||!a.hash)return
+ let target
+ try{target=document.getElementById(decodeURIComponent(a.hash.slice(1)))}catch{}
+ if(target){e.preventDefault();takeAnchor(target)}
+})
+function updateChapter(y){
+ if(!article)return
+ const box=article.getBoundingClientRect()
+ const progress=Math.max(0,Math.min(1,(105-box.top)/Math.max(1,box.height)))
+ const pct=Math.round(progress*100)
+ if(percentCached!==pct){
+  readerPace.textContent=pct+'%'
+  percentCached=pct
+ }
+ phaseBar.style.transform='scaleX('+progress+')'
+ doc.classList.toggle('inText',box.top<140&&box.bottom>100)
+ if(!recordSlug)return
+ const idx=turnHeads.findLastIndex(h=>h.getBoundingClientRect().top<135)
+ const top=turnHeads[idx]?.getBoundingClientRect().top??135
+ const end=turnHeads[idx+1]?.getBoundingClientRect().top??box.bottom
+ updateWindow?.(idx,Math.max(0,Math.min(1,(135-top)/Math.max(1,end-top))))
+ if(idx===currentChapter)return
+ currentChapter=idx
+ const controls=$('.turnStep')
+ $('span',controls).textContent=idx===-1?turnHeads.length+' 轮':String(idx+1).padStart(2,'0')+' / '+String(turnHeads.length).padStart(2,'0')
+ all('button',controls).forEach((b,i)=>b.disabled=i?idx>=turnHeads.length-1:idx<=0)
+ $('span',clockLabel).textContent=idx===-1?'正文':turnHeads[idx].textContent.replace(/^\d+\s+/,'')
+ if(idx>=0)label.textContent=turnHeads[idx].textContent
+ else label.textContent=doc.dataset.title
+}
+if(article){
+ all('[data-copy-code]',article).forEach(b=>b.onclick=()=>copyText($('code',b.closest('.snippet')).textContent))
+ let turns
+ all('[data-turn]',article).forEach(b=>b.onclick=async()=>{
+  try{
+   const log=await (turns??=get('lagoon/records/'+recordSlug+'.json?v=28'))
+   const md=log[Number(b.dataset.turn)][1]
+   const clean=md.replace(/:chatgpt-content-reference\{index="\d+"\}/g,'').replace(/(\w+)(.*?)/g,(_,name,data)=>{
+    if(name==='url'){const [text,url]=data.split('');return '['+text+']('+url+')'}
+    if(name==='entity')return JSON.parse(data)[1]
+    return ''
+   })
+   await copyText(clean)
+  }catch{turns=null;toast('暂时无法复制，请稍后重试')}
+ })
+}
+all('.journal').forEach(section=>{
+ const start=$('.contextStart',section)
+ const point=pref('logResume:'+start.pathname.slice(1))
+ if(point?.turn&&/^#turn-\d+$/.test(point.turn)){
+  const link=all('.jumpList a',section).find(a=>a.hash===point.turn)
+  if(link){link.classList.add('bookmarked');start.href=link.href;start.firstChild.textContent='继续第 '+Number(point.turn.slice(6))+' 轮 '}
+ }
+})

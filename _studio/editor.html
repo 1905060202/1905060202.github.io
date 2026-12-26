@@ -1,60 +1,356 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>胡小宁 · 本地写作台</title>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>胡小宁 · 本地写作台</title>
+<link rel="icon" href="/lagoon/ning.webp">
 <style>
-*{box-sizing:border-box}body{max-width:1150px;margin:auto;padding:3vw;color:#172e3e;font:16px/1.6 -apple-system,sans-serif}section{display:grid;grid-template-columns:240px 1fr;gap:32px}button,input,textarea{font:inherit;color:inherit;background:white;border:1px solid #c8d8de;border-radius:4px;padding:9px}button{cursor:pointer}aside button{display:block;width:100%;border:none;text-align:left}button:hover,button.active{color:#007789;background:#e3f8f9}strong{color:#007789}form{min-width:0}input,textarea{width:100%;margin:4px 0 14px}textarea{height:45vh;resize:vertical;line-height:1.9}main{display:grid;gap:14px;grid-template-columns:1fr 1.4fr}#save,#new{background:#173548;color:white;padding:10px 22px}#remove{float:right;color:#b74126}#status{padding:14px}p,label{font-size:14px;color:#516774}@media(max-width:720px){section{display:block}aside{max-height:170px;overflow:auto;border-bottom:1px solid #dedede;margin-bottom:18px}}
+*{box-sizing:border-box}
+:root{--ink:#183341;--mute:#526c78;--faint:#e2ebed;--teal:#006c72;--wash:#e8f6f4;--page:#f5f9fa}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+button,input,textarea,select{font:inherit;color:inherit;border:1px solid #c9d9df;border-radius:6px;background:white;transition:background .18s,color .18s,border-color .18s}
+input,textarea,select{display:block;width:100%;margin-top:6px;padding:9px 12px;font-size:15px}
+textarea{min-height:90px;resize:vertical;line-height:1.85;tab-size:2}
+button,a,summary{cursor:pointer}
+button,a{padding:8px 13px;text-decoration:none;font-size:14px;white-space:nowrap}
+button:not(:disabled):hover,a:hover,button.active{color:var(--teal);background:var(--wash);border-color:var(--teal)}
+a{color:var(--teal);border-radius:5px}
+button:disabled{opacity:.4;cursor:default}
+button.primary{color:white;background:var(--teal);border-color:var(--teal)}
+button.primary:not(:disabled):hover{color:white;background:#00494c}
+button.danger{color:#ad4026;border-color:transparent}
+button.danger:not(:disabled):hover{color:#892c18;background:#fff2e7;border-color:#fdd3c6}
+:focus-visible{outline:3px solid #6ccdc279;outline-offset:2px}
+input:read-only,textarea:read-only{background:#f5f9fa;color:var(--mute)}
+[hidden]{display:none!important}
+small,label,p{font-size:13px;color:var(--mute)}
+p{margin:6px 0 15px}
+h1,h2,h3{margin:0;font-weight:650}
+h1{font-size:20px}h2{font-size:18px}h3{font-size:15px}
+.line{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.grow{flex:1}
+header{background:white;border-bottom:1px solid var(--faint)}
+header>div,.desk{width:min(1230px,94%);margin:auto}
+header>div{min-height:76px}
+header img{width:47px;height:47px;object-fit:contain}
+header small{margin-left:7px;border-left:1px solid var(--faint);padding-left:16px}
+.desk{display:grid;grid-template-columns:260px minmax(0,1fr);gap:30px;align-items:start;margin-top:25px;margin-bottom:32px}
+aside{position:sticky;top:18px;display:flex;flex-direction:column;max-height:calc(100dvh - 38px);gap:16px}
+aside>.line button{flex:auto}
+aside input{margin-top:0;background:none}
+#list{min-height:0;overflow:auto}
+#list button{display:block;border:0;width:100%;text-align:left;background:transparent;white-space:normal;margin-bottom:4px;padding:12px 14px}
+#list button.active{background:#dcefee}
+#list small{display:block;font-size:12px;margin-top:4px}
+form{min-width:0;background:white;padding:32px 35px 0;border:1px solid var(--faint);border-radius:10px}
+.grid{display:grid;gap:16px 22px;grid-template-columns:1fr 1.4fr;margin-bottom:20px}
+.grid label{min-width:0;color:var(--ink)}
+.wide{grid-column:1/-1}
+[name=title]{font-size:22px;font-weight:600;padding:10px 12px}
+[name=md]{min-height:40vh;color:var(--ink)}
+details{border-top:1px solid var(--faint);margin-top:15px}
+summary{padding:15px 0;font-weight:550}
+#extras{border:0;margin:0}#extras summary{padding:0;color:var(--teal);font-weight:500;font-size:14px}
+#extras[open] label{display:block;margin-top:15px}
+#record{margin-bottom:18px}
+#record summary{display:flex;align-items:center;gap:10px;overflow:hidden}
+#record summary:before{content:'›';color:var(--teal);font-size:19px;line-height:1}
+#record details[open] summary:before{transform:rotate(90deg)}
+#record summary span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#record details:not([open])+details{margin-top:0}
+#record label{display:block;margin-bottom:10px}
+#record textarea{color:var(--ink)}
+#record .answer{min-height:250px}
+#record details button{padding:5px 10px}
+#addTurn{margin-top:18px}
+#record>.line{padding-top:18px;border-top:1px solid var(--faint)}
+#actions{position:sticky;bottom:0;background:white;padding:18px 0;border-top:1px solid var(--faint);margin-top:25px}
+#status{flex:1;min-width:90px;font-size:14px;color:var(--teal);font-weight:500}
+#status.warn{color:#ad4026}
+#previews{margin-right:-12px}
+#previews a{padding:6px 12px}
+dialog{width:min(600px,92%);max-height:88dvh;overflow:auto;border:1px solid var(--faint);border-radius:12px;color:var(--ink);padding:28px}
+dialog::backdrop{background:rgba(12,38,54,.42);backdrop-filter:blur(4px)}
+dialog input{margin-bottom:18px}
+dialog textarea{height:25vh;margin-bottom:18px}
+#problem{color:#ad4026;margin:0 0 12px}
+@media(max-width:830px){
+ header>div{min-height:60px}header small{display:none}.desk{display:block;margin-top:12px}
+ aside{position:static;display:grid;grid-template-columns:auto 1fr;gap:10px;margin-bottom:16px}
+ aside button{padding:7px 8px}#filter{min-width:0}
+ #list{grid-column:1/-1;display:flex;gap:8px}#list button{min-width:175px;width:175px;margin:0 0 5px;padding:8px}
+ #list button b{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ form{padding:18px 16px 0}.grid{gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ input,textarea{font-size:16px;padding:9px 7px}
+ #actions{padding:10px 0;margin-top:12px}#actions button{padding:7px 10px}#status{font-size:12px}
+ .desk{width:96%}h1{font-size:17px}
+}
+@media(max-width:485px){.grid{grid-template-columns:minmax(0,1fr)}aside{display:block}aside input{display:none}#list{margin-top:10px}header a{padding:6px}}
 </style>
-<h1>本地写作台</h1><p>管理新版 Markdown 文章。保存会重新生成本机页面，提交并推送到 GitHub 后才会公开。大学时期的旧文保留在原目录。</p>
-<section><aside><button id="new">写一篇</button><div id="list"></div></aside><form>
-<main><label>日期<input type="date" name="day" required></label><label>网址末段<input name="slug" pattern="[a-z0-9\-]+" placeholder="my-story" required></label></main>
-<label>文章标题<input name="title" required></label>
-<main><label>分类<input name="category" list="cats" required></label><datalist id="cats"><option>生活</option><option>思考</option><option>技术</option></datalist><label>标签，用空格分隔<input name="tags"></label></main>
-<label>摘要<input name="intro"></label><label>题注<input name="note"></label>
-<label>正文 · Markdown<textarea name="md" required></textarea></label>
-<button id="save">保存到本机</button><button type="button" id="remove">删除文章</button><strong role="status" id="status"></strong></form></section>
+</head>
+<body>
+<header><div class="line"><img src="/lagoon/ning.webp" alt=""><h1>小宁的写作台</h1><small>保存在这台电脑上，推送后才会公开。</small><span class="grow"></span><a href="http://127.0.0.1:49231/" target="_blank" rel="noopener">预览博客 ↗</a></div></header>
+<div class="desk">
+<aside>
+<div class="line"><button id="new" class="primary">写随笔</button><button id="newRecord">记一场对话</button></div>
+<input id="filter" type="search" aria-label="筛选文章" placeholder="找文章或标签">
+<div id="list"></div>
+</aside>
+<form>
+<div class="line"><h2 id="type"></h2><span class="grow"></span><div id="previews"></div></div>
+<p id="hint"></p>
+<div class="grid">
+<label class="wide">标题<input name="title" required placeholder="这次想写点什么？"></label>
+<label>日期<input type="date" name="day" required></label><label>网址末段<input name="slug" pattern="[a-z0-9\-]{1,96}" placeholder="first-snow" required></label>
+<label>分类<input name="category" list="cats" required placeholder="生活"></label><datalist id="cats"><option>生活</option><option>思考</option><option>技术</option></datalist>
+<label>标签，用空格分隔<input name="tags"></label>
+<details class="wide" id="extras"><summary>摘要和题注</summary><label class="wide" id="introLabel"><span>摘要</span><input name="intro"></label>
+<label class="wide" id="noteLabel"><span>题注</span><input name="note"></label></details>
+</div>
+<section id="record" hidden>
+<div class="line"><h2 id="quantity"></h2><span class="grow"></span><button type="button" id="download">导出对话</button><button type="button" id="import">导入对话</button></div>
+<p id="notice"></p>
+<div id="turns"></div><button id="addTurn" type="button">＋ 再问一轮</button>
+</section>
+<label id="bodyLabel"><span>正文 · Markdown</span><textarea name="md" required></textarea></label>
+<div id="actions" class="line"><button id="save" class="primary">保存到本机</button><strong role="status" id="status"></strong><button type="button" id="remove" class="danger">删除文章</button></div>
+</form>
+</div>
+<dialog id="importBox" aria-labelledby="importTitle">
+<h2 id="importTitle">导入上下文记录</h2>
+<p>可选择 ChatGPT 导出的 conversations.json，在本机选中一场对话。也可以粘贴按先后顺序排列的问答。仅导入选中的文字，保存前请逐轮核对。</p>
+<label>从电脑选择 JSON<input id="fromFile" type="file" accept=".json,application/json"></label>
+<label id="chooser" hidden>选择对话<select id="chooseLog"></select></label>
+<label>或粘贴问答 JSON<textarea id="pairs" placeholder='[["第一个问题", "第一轮回答"], ["接着问", "第二轮回答"]]'></textarea></label>
+<p id="problem" role="alert"></p>
+<div class="line"><span class="grow"></span><button id="cancel">取消</button><button class="primary" id="apply">放入编辑区</button></div>
+</dialog>
+<template id="pair">
+<details>
+<summary><b></b><span></span><small></small></summary>
+<label>胡小宁的提问<textarea class="question" required></textarea></label>
+<label>ChatGPT 的回答 · Markdown<textarea class="answer" required></textarea></label>
+<div class="line"><button type="button" data-up>上移</button><button type="button" data-down>下移</button><span class="grow"></span><button type="button" class="danger" data-delete>删除本轮</button></div>
+</details>
+</template>
 <script>
 const $=s=>document.querySelector(s),form=$('form'),field=n=>form.elements.namedItem(n)
-let current={},dirty=false,busy=false
+const turns=$('#turns'),dialog=$('#importBox'),preview='http://127.0.0.1:49231/'
+let current={},dirty=false,busy=false,record=false,logs=[]
 const pending=()=>!busy&&(!dirty||confirm('放弃未保存的改动？'))
 window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}}
-form.oninput=()=>dirty=true
+function report(text='',warn=false){
+ $('#status').classList.toggle('warn',warn)
+ $('#status').textContent=text
+}
+function changed(){dirty=true;report('有未保存的修改')}
+form.oninput=changed
+function outline(){
+ const rows=Array.from(turns.children)
+ $('#quantity').textContent='上下文记录 · '+rows.length+' 轮'
+ rows.forEach((row,i)=>{
+  row.querySelector('summary b').textContent=String(i+1).padStart(2,'0')
+  row.querySelector('[data-up]').disabled=i===0
+  row.querySelector('[data-down]').disabled=i===rows.length-1
+  row.querySelector('[data-delete]').disabled=rows.length===1
+ })
+}
+function addPair(q='',a='',open=false){
+ const node=$('#pair').content.cloneNode(true).firstElementChild
+ const input=node.querySelector('.question'),answer=node.querySelector('.answer')
+ const description=()=>{
+  node.querySelector('summary span').textContent=input.value.trim()||'写下提问'
+  node.querySelector('summary small').textContent=answer.value.length+' 字符'
+ }
+ input.value=q;answer.value=a
+ input.readOnly=answer.readOnly=!!current.original
+ node.querySelector('.line').hidden=!!current.original
+ node.open=open
+ node.oninput=description
+ node.querySelector('[data-up]').onclick=()=>{
+  const prev=node.previousElementSibling
+  if(prev){turns.insertBefore(node,prev);outline();changed();node.scrollIntoView({block:'nearest'})}
+ }
+ node.querySelector('[data-down]').onclick=()=>{
+  const next=node.nextElementSibling
+  if(next){turns.insertBefore(next,node);outline();changed();node.scrollIntoView({block:'nearest'})}
+ }
+ node.querySelector('[data-delete]').onclick=()=>{
+  if(confirm('从编辑区移除本轮提问和回答？')){node.remove();outline();changed()}
+ }
+ turns.append(node)
+ description()
+ return node
+}
+function pairs(){
+ if(current.original)return current.turns
+ return Array.from(turns.children,node=>[node.querySelector('.question').value,node.querySelector('.answer').value])
+}
+function setPairs(data){
+ turns.replaceChildren()
+ data.forEach(([q,a],i)=>addPair(q,a,i===0&&!current.original))
+ outline()
+}
 function edit(p={}){
- current=p;form.reset()
+ current=p;record=!!p.turns
+ form.reset();$('#extras').open=false
  field('day').value=p.file?.slice(0,10)||new Date().toLocaleDateString('sv-SE')
  field('slug').value=p.file?.slice(11,-3)||''
  field('slug').readOnly=field('day').readOnly=!!p.file
  for(let k of ['title','category','intro','note','md'])field(k).value=p[k]||''
  field('tags').value=p.tags?.join(' ')||''
+ field('md').required=!record
+ $('#bodyLabel span').textContent=record?'随笔 · Markdown，留空只发布对话':'正文 · Markdown'
+ $('#introLabel span').textContent=record&&p.original?'随笔摘要':'摘要'
+ $('#noteLabel span').textContent=record&&p.original?'随笔题注':'题注'
  $('#remove').hidden=!p.file
- $('#status').textContent=''
+ $('#type').textContent=record?'上下文记录':'随笔'
+ $('#hint').textContent=p.file?'已有文章的日期和网址保留不变。':'网址用小写字母、数字和短横线。保存后可以打开本机预览。'
+ $('#record').hidden=!record
+ $('#notice').textContent=p.original?'原始问答只读。点开任一轮查看原文，随笔可以单独修改。':'按先后顺序录入问题和回答。导入时会替换编辑区中的全部轮次。'
+ $('#import').hidden=$('#addTurn').hidden=!!p.original
+ setPairs(p.turns||[])
+ $('#previews').replaceChildren()
+ if(p.file){
+  function view(folder,label){
+   const a=document.createElement('a')
+   a.href=preview+folder+'/'+field('slug').value+'/';a.target='_blank';a.rel='noopener'
+   a.textContent='预览'+label+' ↗'
+   $('#previews').append(a)
+  }
+  view('notes',record?'对话':'随笔')
+  if(record&&p.md.trim())view('essays','随笔')
+ }
+ report()
  document.querySelectorAll('#list button').forEach(b=>b.classList.toggle('active',b.dataset.file===p.file))
  dirty=false
 }
 async function refresh(file){
- const posts=await (await fetch('/posts')).json()
+ const r=await fetch('/posts')
+ if(!r.ok)throw Error('无法读取这台电脑上的文章。')
+ const posts=await r.json()
  $('#list').replaceChildren()
  for(let p of posts){
-  let b=document.createElement('button')
-  b.textContent=p.title;b.dataset.file=p.file;b.onclick=()=>pending()&&edit(p)
+  const b=document.createElement('button'),title=document.createElement('b'),meta=document.createElement('small')
+  title.textContent=p.title
+  meta.textContent=p.file.slice(0,10)+'　·　'+(p.turns?p.turns.length+' 轮对话':p.category)
+  b.append(title,meta);b.dataset.file=p.file
+  b.dataset.key=[p.title,p.category,...p.tags].join(' ').toLowerCase()
+  b.onclick=()=>{if(pending()){edit(p);window.scrollTo(0,0)}}
   $('#list').append(b)
  }
+ $('#filter').oninput()
  edit(posts.find(p=>p.file===file))
 }
+$('#filter').oninput=()=>document.querySelectorAll('#list button').forEach(b=>b.hidden=!b.dataset.key.includes($('#filter').value.toLowerCase().trim()))
 async function save(remove){
  if(busy)return
  const data=Object.fromEntries(new FormData(form))
  const file=data.day+'-'+data.slug+'.md'
  data.tags=data.tags.split(/\s+/).filter(Boolean)
- busy=true;form.inert=true
+ if(record)data.turns=pairs()
+ busy=true;form.inert=true;report('正在生成页面…')
  try{
   const r=await fetch('/posts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,file,version:current.version,remove})})
   const result=await r.json()
   if(!r.ok)throw Error(result.error)
   await refresh(file)
-  $('#status').textContent=remove?'本地已删除':'已生成本地页面'
- }catch(e){$('#status').textContent=e.message}
+  report(remove?'本地已删除':'本地页面已更新')
+ }catch(e){report(e.message,true)}
  finally{busy=false;form.inert=false}
 }
-$('#new').onclick=()=>pending()&&edit()
+$('#new').onclick=()=>{if(pending()){edit();field('title').focus()}}
+$('#newRecord').onclick=()=>{if(pending()){edit({turns:[['','']],category:'思考'});field('title').focus()}}
+$('#addTurn').onclick=()=>{const row=addPair('','',true);outline();changed();row.querySelector('.question').focus()}
 form.onsubmit=e=>{e.preventDefault();save(false)}
-$('#remove').onclick=()=>{if(confirm('从本地删除《'+current.title+'》及生成的文章页面？'))save(true)}
-refresh()
-</script></html>
+form.addEventListener('invalid',event=>{const row=event.target.closest('details');if(row)row.open=true},true)
+form.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='s'){e.preventDefault();form.requestSubmit()}}
+$('#remove').onclick=()=>{if(confirm('从本地删除《'+current.title+'》'+(record?'的全部问答、随笔和生成页面？':'及生成的文章页面？')))save(true)}
+$('#download').onclick=()=>{
+ const url=URL.createObjectURL(new Blob([JSON.stringify(pairs(),null,2)],{type:'application/json'}))
+ const a=document.createElement('a')
+ a.href=url;a.download=(field('slug').value||'conversation')+'.json';a.click()
+ setTimeout(()=>URL.revokeObjectURL(url),3000)
+}
+
+function normalize(input){
+ if(input?.mapping){
+  const path=[],seen=new Set()
+  let id=input.current_node,branch=false
+  if(!id)throw Error('缺少当前分支，无法确定问题的顺序。')
+  while(id){
+   const item=input.mapping[id]
+   if(!item||seen.has(id))throw Error('对话路径不完整，请检查原文件。')
+   if(item.children?.length>1)branch=true
+   seen.add(id);path.unshift(item.message)
+   id=item.parent
+  }
+  if(branch&&!confirm('这场对话有多个分支。只导入当前分支，其他分支保留在原文件中。继续吗？'))return null
+  const rows=[]
+  for(const m of path){
+   const role=m?.author?.role
+   if(!['user','assistant'].includes(role)||m.metadata?.is_visually_hidden_from_conversation)continue
+   if(role==='assistant'&&m.recipient&&m.recipient!=='all')continue
+   const parts=m.content?.parts
+   if(m.content?.content_type!=='text'||!Array.isArray(parts)||parts.some(t=>typeof t!=='string')||m.metadata?.attachments?.length)throw Error('第 '+(rows.length+(role==='user'?1:0))+' 轮带有非文字内容。请把附件和图片整理成 Markdown 链接后再导入。')
+   if(role==='user')rows.push([parts.join('')])
+   else if(rows.at(-1)?.length===1)rows.at(-1).push(parts.join(''))
+   else throw Error('这一段有多条连续回答，请在原文里核对轮次。')
+  }
+  return normalize(rows)
+ }
+ const data=input?.turns||input
+ if(!Array.isArray(data)||!data.length)throw Error('没有读到问答。每轮请放入一个问题和一个回答。')
+ return data.map((entry,index)=>{
+  const row=Array.isArray(entry)?entry:[entry?.question,entry?.answer]
+  if(row.length!==2||!row.every(t=>typeof t==='string'&&t.trim()))throw Error('请核对第 '+(index+1)+' 轮的提问和回答。')
+  if(row.some(s=>/[\ue200-\ue20f]|:chatgpt-content-reference\{/.test(s)))throw Error('第 '+(index+1)+' 轮含有尚未展开的图片或引用，请补齐 Markdown 链接。')
+  return row
+ })
+}
+function resetImport(){
+ logs=[]
+ $('#problem').textContent=''
+ $('#pairs').value=''
+ $('#fromFile').value=''
+ $('#chooser').hidden=true
+ $('#chooseLog').replaceChildren()
+}
+$('#import').onclick=()=>{resetImport();dialog.showModal()}
+dialog.onclose=resetImport
+$('#cancel').onclick=()=>dialog.close()
+$('#fromFile').onchange=async e=>{
+ const file=e.target.files?.[0]
+ if(!file)return
+ resetImport()
+ try{
+  const data=JSON.parse((await file.text()).replace(/^\ufeff/,''))
+  if(!dialog.open)return
+  if(Array.isArray(data)&&data.some(c=>c?.mapping)){
+   logs=data.filter(c=>c?.mapping)
+   const chooser=$('#chooseLog')
+   chooser.append(new Option('请选择一场对话',''))
+   logs.forEach((c,i)=>chooser.append(new Option(c.title||'未命名对话 '+(i+1),String(i))))
+   $('#chooser').hidden=false
+  }else $('#pairs').value=JSON.stringify(data,null,2)
+ }catch{$('#problem').textContent='文件没有读成功，请选择有效的 JSON。'}
+}
+$('#apply').onclick=()=>{
+ try{
+  const selected=$('#chooseLog').value
+  const data=$('#pairs').value.trim()?JSON.parse($('#pairs').value):selected!==''?logs[Number(selected)]:null
+  if(!data)throw Error('请先选择对话或粘贴问答。')
+  const rows=normalize(data)
+  if(!rows)return
+  if(pairs().flat().some(Boolean)&&!confirm('用这 '+rows.length+' 轮对话替换当前编辑区里的问答？'))return
+  if(!field('title').value&&typeof data.title==='string')field('title').value=data.title
+  if(!current.file&&typeof data.create_time==='number')field('day').value=new Date(data.create_time*1000).toLocaleDateString('sv-SE')
+  setPairs(rows);changed();dialog.close()
+  report('已导入 '+rows.length+' 轮，尚未保存')
+ }catch(e){$('#problem').textContent=e instanceof SyntaxError?'请检查 JSON 的双引号、逗号和换行。':e.message}
+}
+refresh().catch(e=>report(e.message,true))
+</script>
+</body>
+</html>
