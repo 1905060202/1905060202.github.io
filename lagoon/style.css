@@ -849,7 +849,6 @@ dialog.gallery{padding:0;width:97%;max-width:1650px;background:transparent;overf
 .framebar button:first-child,.framebar button:nth-child(3){font-size:25px}
 .gallery .frameTitle{margin:0 auto;font-size:13px;opacity:.86;max-width:95%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block;text-align:center}
 @media(max-height:620px){.stage{height:67dvh}.framebar{margin-top:0}.gallery .frameTitle{display:none}}
-.motionOff *{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){::view-transition-new(*),::view-transition-old(*){animation:none!important}}
 @media print{.reading .mast{height:auto;min-height:0;color:black}.mast .panorama,.atmosphere,.mast .fog,.gallery,.respond button,.bridge,.source,.peek,.turnStep{display:none}.mast .mastin{min-height:0;padding:0}.transcript .turn{break-before:page}.transcript .turn:first-child{break-before:auto}.ask,article table tr,article figure{break-inside:avoid}}
 
@@ -1028,3 +1027,97 @@ body:has(.scenic) .player{gap:9px}
 .experiment iframe{display:block;width:100%;height:min(694px,90.28cqw + 212px);border:0;border-radius:14px;background:#eae7e0}
 @container(max-width:340px){.experiment iframe{height:calc(90.28cqw + 274px)}}
 @media print{.experiment iframe{display:none}}
+
+/* The discussion preview and the public thread share the same rich text. */
+.conversationHead #refresh{font-size:14px;color:var(--accent);padding:7px 10px}
+.conversationHead #refresh:disabled{color:var(--muted);cursor:progress}
+#discuss .compose{padding:16px 19px 9px}
+#discuss textarea{line-height:1.85;font-size:16px;min-height:102px}
+#discuss textarea:focus,#discuss textarea:not(:placeholder-shown){min-height:144px}
+.writeTools{gap:4px;border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
+.compose .writeTools button{margin:0;min-width:34px;min-height:34px;font-size:14px;padding:4px 9px;border-radius:9px}
+.compose .writeTools button:hover{background:var(--soft);color:var(--accent)}
+.writeTools .makeBold{font-family:Georgia,serif;font-size:17px!important}
+.writeTools .makeCode{display:inline-flex;align-items:center;justify-content:center}
+.sendBar{margin-top:14px;gap:10px}
+.sendBar>div{display:flex;gap:12px;align-items:center;flex-wrap:wrap;line-height:1.4}
+#draft{font-size:14px;color:var(--accent);padding:8px 0}
+.sendBar .action{min-height:41px;padding:8px 19px;font-weight:600;white-space:nowrap}
+.sendBar .action:hover{color:#fff;box-shadow:0 5px 15px color-mix(in srgb,var(--tone) 18%,transparent);transform:translateY(-2px)}
+.sendBar .action:active{transform:translateY(1px)}
+#saveNote{font-size:12px}
+#threads{padding-top:19px;margin-top:20px;border-top:1px solid var(--line);line-height:1.75}
+#threads>p{margin-top:13px}
+#threads:empty{border:0}
+#threads .thread{white-space:normal;padding:17px 19px;background:var(--paper)}
+.thread .speaker{display:flex;align-items:center;gap:10px;font-weight:650;flex-wrap:wrap}
+.speaker span{width:33px;height:33px;display:grid;place-items:center;border-radius:50%;background:var(--soft);color:var(--accent)}
+.speaker small{font-size:13px;font-weight:400}
+.discussionText{line-height:1.82;overflow-wrap:anywhere;font-size:15px}
+.discussionText :is(p,blockquote){margin:.65em 0}
+.discussionText blockquote{background:var(--soft);padding:.6em 1em;border-left:3px solid var(--accent);border-radius:0 9px 9px 0;color:var(--ink)}
+.discussionText code{font-family:ui-monospace,monospace;font-size:.95em;background:var(--soft);padding:2px 5px;border-radius:5px}
+.discussionText a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.previewText{margin:12px 0 23px}
+.checkDraft .line{border-top:1px solid var(--line);padding-top:15px}
+@media(max-width:760px){
+ .scrolled header,.reading.scrolled .dock{background:color-mix(in srgb,var(--paper) 90%,transparent);-webkit-backdrop-filter:blur(22px) saturate(125%);backdrop-filter:blur(22px) saturate(125%)}
+ .compose .writeTools button{font-size:13px;min-height:37px;padding-inline:7px}
+ #discuss .compose{padding:12px 12px 6px}
+ .sendBar>div{display:block}
+ #draft{padding:0}
+ #saveNote{display:block}
+ .sendBar .action{font-size:13px;padding:7px 12px}
+ #threads .thread{padding:13px 11px}
+ .thread .reply{margin-left:12px}
+}
+@media(max-width:380px){.sendBar{flex-direction:column;align-items:stretch}.sendBar>div{display:flex;justify-content:space-between}.compose .writeTools button{min-width:28px;padding-inline:4px}}
+
+
+.conversationHead #refresh{order:3;margin-left:10px}
+#returnToLine{color:var(--accent);font-size:14px;margin-left:auto;border-radius:24px;background:var(--soft);padding:7px 12px}
+#returnToLine:hover{background:var(--tone);color:#fff}
+@media(max-width:500px){#returnToLine{font-size:12px;padding:7px 9px}.conversationHead #refresh{font-size:13px;margin-left:2px;padding-right:0}}
+
+
+#clipQuote{position:fixed;z-index:24;box-shadow:0 6px 18px #1221342e;padding:9px 15px;color:var(--accent);background:var(--paper);font-size:14px;font-weight:650}
+#clipQuote:hover{transform:translateY(-2px)}
+dialog.cardWindow{width:min(94vw,600px);padding:24px 24px 18px;text-align:center;max-height:96dvh;background:var(--wash)}
+.cardWindow h2{text-align:left;font-size:18px;margin-bottom:22px}
+.cardStage{display:grid;place-items:center;min-height:190px;color:var(--muted)}
+.cardStage img{display:block;width:auto;max-width:96%;max-height:min(64dvh,668px);border-radius:3px;box-shadow:0 10px 25px #080c1d1f,0 1px 3px #080c1d16}
+.cardActions{margin:22px auto 10px;display:flex;justify-content:center;gap:16px;font-size:15px;font-weight:650}
+.cardActions button{color:var(--accent);padding:9px 20px;border:1px solid var(--line);border-radius:28px;background:var(--paper)}
+.cardActions button:hover{color:var(--paper);background:var(--accent)}
+@media(max-width:480px){dialog.cardWindow{padding:21px 12px 17px}.cardWindow h2{margin-left:9px}.cardActions{margin-top:17px}}
+
+
+/* Reading preferences. Align the sample with the article's type scale. */
+dialog.readerBox{width:min(92%,450px);padding:25px 27px}
+.readerBox .sample{background:var(--soft);margin:0 0 20px;border-left:3px solid var(--accent);padding:10px 14px;font-size:var(--size,17px);line-height:1.95;max-height:7.5em;overflow:auto;scrollbar-width:thin;overflow-wrap:anywhere}
+.transcript .readerBox .sample{line-height:1.84}
+.roomy .reading article,.roomy .readerBox .sample{line-height:2.22}
+.readerBox .line{margin-top:11px;gap:12px}
+.readerBox .line span{font-size:14px;font-weight:550;white-space:nowrap;color:var(--muted)}
+.readerBox .choice{display:flex;gap:3px;width:72%;border-radius:12px;background:var(--wash);padding:3px}
+.readerBox .choice button{flex:1;font-size:14px;line-height:35px;border-radius:10px;white-space:nowrap}
+.readerBox .choice button[aria-pressed=true]{color:var(--accent);background:var(--paper);box-shadow:0 1px 4px #1124431a;font-weight:650}
+.readerBox .line:last-child{margin-top:20px;padding-top:16px;border-top:1px solid var(--line);font-size:15px}
+#resetReader{font-size:14px;color:var(--muted)}
+#resetReader:hover{color:var(--accent)}
+@media(max-width:680px){
+ dialog.readerBox{padding:22px 18px;max-height:92dvh}
+ .transcript .readerBox .sample{font-size:var(--size,16px)}
+ .readerBox .sample{max-height:6.7em}
+ .readerBox .choice{width:75%}
+}
+@media(max-width:350px){.readerBox .line{gap:6px}.readerBox .choice button{font-size:13px}}
+:root.switchLight::view-transition-image-pair(root){isolation:auto}
+:root.switchLight::view-transition-old(root){animation:none;mix-blend-mode:normal}
+:root.switchLight::view-transition-new(root){animation:illuminate .62s cubic-bezier(.42,0,.16,1) both;mix-blend-mode:normal}
+@keyframes illuminate{from{clip-path:circle(0 at var(--origin-x) var(--origin-y))}to{clip-path:circle(145vmax at var(--origin-x) var(--origin-y))}}
+.switchLight *,.switchLight *::before,.switchLight *::after,.motionOff *,.motionOff *::before,.motionOff *::after{transition-duration:0s!important}
+.motionOff *,.motionOff *::before,.motionOff *::after{animation:none!important}
+
+:root.switchLight::view-transition{pointer-events:none}
+:root.switchLight::view-transition-group(*),:root.switchLight::view-transition-image-pair(*),:root.switchLight::view-transition-new(*),:root.switchLight::view-transition-old(*){pointer-events:none}

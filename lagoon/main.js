@@ -13,14 +13,46 @@ function show(html,cls=''){
 }
 $('#close').onclick=()=>panel.close()
 panel.onclick=e=>{if(e.target===panel||panel.className==='lightbox')panel.close()}
-$('#theme').onclick=()=>{
- const theme=root.dataset.theme==='night'?'day':'night'
- root.dataset.theme=theme
- try{localStorage.theme=theme}catch{}
+let lightEffect
+function switchLight(e){
+ const change=()=>{
+  const value=root.dataset.theme==='night'?'day':'night'
+  root.dataset.theme=value
+  try{localStorage.theme=value}catch{}
+ }
+ if(!document.startViewTransition||panel.open||reduced.matches||root.classList.contains('motionOff')||$('#coast')){
+  change();return
+ }
+ if(lightEffect){lightEffect.skipTransition();change();return}
+ const x=e?.clientX||innerWidth*.5,y=e?.clientY||innerHeight*.4
+ root.style.setProperty('--origin-x',x+'px')
+ root.style.setProperty('--origin-y',y+'px')
+ root.classList.add('switchLight')
+ const effect=document.startViewTransition(change)
+ lightEffect=effect
+ const done=()=>{if(lightEffect===effect){root.classList.remove('switchLight');lightEffect=null}}
+ effect.ready.catch(()=>{})
+ effect.finished.then(done,done)
 }
+const themeButton=$('#theme')
+themeButton.onclick=switchLight
+// Chrome can route a second tap to the captured root while the theme is changing.
+let secondTap
+function overLight(event){
+ const {left,top,right,bottom}=themeButton.getBoundingClientRect()
+ return right>left&&event.clientX>=left&&event.clientX<right&&event.clientY>=top&&event.clientY<bottom
+}
+document.addEventListener('pointerdown',e=>{
+ secondTap=lightEffect&&e.target===root&&e.button===0&&overLight(e)
+ if(secondTap)lightEffect.skipTransition()
+},true)
+document.addEventListener('click',e=>{
+ if(secondTap&&e.target===root&&overLight(e))switchLight(e)
+ secondTap=false
+},true)
 let catalog,full
 const get=(url)=>fetch('/'+url).then(r=>{if(!r.ok)throw Error(r.status);return r.json()})
-const load=()=>catalog??=get('lagoon/index.json?v=28').catch(err=>{catalog=null;throw err})
+const load=()=>catalog??=get('lagoon/index.json?v=29').catch(err=>{catalog=null;throw err})
 function entries(ps){return ps.map(p=>`<a href="/${esc(p.path)}" class="entry"><time>${esc(p.day)}</time>${esc(p.title)}</a>`).join('')||'<p>这里还没有文章。</p>'}
 const saved=()=>pref('saved',[])
 const withEssays=ps=>ps.flatMap(p=>p.hasEssay?[p,{...p,path:'essays/'+p.slug+'/',title:p.title+' · 随笔',text:p.essayText||''}]:[p])
@@ -233,15 +265,111 @@ if($('#bars')||$('.pins'))load().then(ps=>{
   }
  })
 }).catch(()=>{$('#numbers').textContent='数据未能载入，请刷新页面。'})
+// Keep the paragraph under the reader's eye when reflow changes its offset.
+function reflow(apply){
+ const page=$('article')
+ if(!page){apply();return}
+ const focusY=Math.min(innerHeight*.31,233)
+ let before=page.getBoundingClientRect(),children=page.children,anchor
+ if(before.top<focusY&&before.bottom>focusY&&children.length){
+  let lo=0,hi=children.length-1
+  while(lo<hi){
+   const m=(lo+hi)>>1
+   if(children[m].getBoundingClientRect().bottom<focusY)lo=m+1
+   else hi=m
+  }
+  anchor=children[lo]
+ }else if(before.bottom<=focusY)anchor=$('#comments').getBoundingClientRect().top<innerHeight*.5?$('#comments'):$('.signature')
+ if(!anchor){apply();return}
+ // For a long paragraph, identify a visible character when the browser supports it.
+ const rect=anchor.getBoundingClientRect()
+ const x=Math.max(8,rect.left+rect.width*.44)
+ let marker
+ try{
+  const at=document.caretPositionFromPoint?.(x,focusY)
+  if(at){marker=new Range();marker.setStart(at.offsetNode,at.offset);marker.collapse(true)}
+  else marker=document.caretRangeFromPoint?.(x,focusY)
+  if(marker&&anchor.contains(marker.startContainer)&&marker.startContainer.nodeType===3){
+   const point=marker.getBoundingClientRect()
+   if(point.height&&Math.abs(point.top-focusY)<point.height+2)anchor=marker
+  }
+ }catch{}
+ before=anchor.getBoundingClientRect()
+ const fraction=Math.max(0,Math.min(1,(focusY-before.top)/Math.max(1,before.height)))
+ apply()
+ const after=anchor.getBoundingClientRect()
+ const amount=after.top-before.top+fraction*(after.height-before.height)
+ if(Math.abs(amount)>.5)scrollBy({top:amount,behavior:'instant'})
+}
+const sizes=['','20px','22px','15px']
+function size(n){
+ if(!Number.isInteger(n)||n<0||n>=sizes.length)n=0
+ root.style.setProperty('--size',sizes[n])
+ put('size',n)
+}
+function focusColumn(next){
+ root.classList.toggle('single',next)
+ put('single',next)
+}
+function liveMotion(on){
+ root.classList.toggle('motionOff',!on)
+ put('paused',!on)
+ window.dispatchEvent(new Event('motionchange'))
+}
+function readerMenu(){
+ const groups=[
+  ['size','字号',[[3,'小'],[0,'默认'],[1,'大'],[2,'特大']]],
+  ['leading','行间距',[[0,'默认'],[1,'宽松']]],
+  ['layout','布局',[[0,'带侧栏'],[1,'专注阅读']]],
+  ['light','外观',[[0,'日间'],[1,'夜间']]],
+  ['move','动画',[[0,'暂停'],[1,'播放']]]
+ ]
+ show(`<h2 id="panelTitle">阅读设置</h2><div class="sample">${esc($('.digestText p')?.textContent||doc.dataset.title)}</div>
+ ${groups.map(([key,label,entries])=>`<div class="line" data-group="${key}" role="group" aria-label="${label}"><span>${label}</span><div class="choice">${entries.map(([value,text])=>`<button data-value="${value}">${text}</button>`).join('')}</div></div>`).join('')}
+ <div class="line"><button class="normal" id="resetReader">恢复默认</button><button class="primary" id="finishReader">继续阅读</button></div>`,'readerBox')
+ function refresh(){
+  const states={size:pref('size',0),leading:+root.classList.contains('roomy'),layout:+root.classList.contains('single'),light:+(root.dataset.theme==='night'),move:+!root.classList.contains('motionOff')}
+  for(const group of all('[data-group]',body)){
+   const key=group.dataset.group
+   group.hidden=key==='layout'&&innerWidth<=1000||key==='move'&&reduced.matches
+   for(const btn of all('button',group)){
+    const v=Number(btn.dataset.value)
+    btn.setAttribute('aria-pressed',v===states[key])
+    btn.onclick=()=>{
+     reflow(()=>{
+      if(key==='size')size(v)
+      if(key==='leading'){root.classList.toggle('roomy',!!v);put('roomy',!!v)}
+      if(key==='light'&&v!==states.light)switchLight()
+      if(key==='move')liveMotion(!!v)
+      if(key==='layout')focusColumn(!!v)
+     })
+     refresh()
+    }
+   }
+  }
+ }
+ $('#resetReader').onclick=()=>{
+  reflow(()=>{
+   size(0);focusColumn(false);root.classList.remove('roomy')
+   put('roomy',false)
+   if(root.dataset.theme==='night')switchLight()
+   liveMotion(true)
+  })
+  refresh()
+ }
+ $('#finishReader').onclick=()=>panel.close()
+ refresh()
+}
+
 if($('article')){
  const key=decodeURIComponent(location.pathname).slice(1).replace(/index\.html$/,'')
  const mark=$('#bookmark')
  function sync(){mark.setAttribute('aria-pressed',saved().includes(key));mark.title=saved().includes(key)?'取消收藏':'收藏文章';mark.setAttribute('aria-label',mark.title)}
  mark.onclick=()=>{let s=saved();put('saved',s.includes(key)?s.filter(x=>x!==key):[...s,key]);sync()}
  sync()
- const sizes=['','20px','22px','16px']
- function size(n){root.style.setProperty('--size',sizes[n]);put('size',n)}
- size(pref('size',0));$('#size').onclick=()=>size((pref('size',0)+1)%sizes.length)
+ size(pref('size',0))
+ root.classList.toggle('roomy',!!pref('roomy',false))
+ $('#size').onclick=$('#preferences').onclick=readerMenu
  const illustrations=all('article img')
  illustrations.forEach(img=>{
   img.onclick=e=>{e.preventDefault();openGallery(img,illustrations.filter(el=>el.isConnected))}
@@ -262,10 +390,10 @@ async function copyText(t){
  try{await navigator.clipboard.writeText(t);toast('已复制')}catch{show(`<h2 id="panelTitle">复制内容</h2><textarea readonly>${esc(t)}</textarea>`);$('textarea',body).select()}
 }
 function single(){
- root.classList.toggle('single')
- put('single',root.classList.contains('single'));panel.close()
+ panel.close()
+ reflow(()=>focusColumn(!root.classList.contains('single')))
 }
-const theme=()=>$('#theme').click()
+const theme=e=>switchLight(e)
 const markRead=()=>{
  all('.card[data-path]').forEach(a=>$('.unread',a).textContent=historyList().includes(a.dataset.path)?'已读':'未读')
 }
@@ -396,7 +524,7 @@ function search(){
   }).filter(([,v])=>v).sort((a,b)=>b[1]-a[1]).map(([p])=>p)
   result.innerHTML=words.length?`<h3>${matches.length} 篇匹配</h3>`+(matches.length?thumbs(matches):'没有找到，换个关键词试试。'):`<h3>最近发布</h3>${thumbs(items.slice(0,6))}<h3>重读旧文</h3>${thumbs(items.filter(p=>!p.slug).filter((p,i)=>i%23===0).slice(0,6))}<h3>常用标签</h3><div class="cloud">${$('.cloud')?.innerHTML||'<a href="/tags/">浏览全部标签</a>'}</div>`
  }
- ;(full??=get('content.json?v=28')).then(ps=>{items=withEssays(ps);render()}).catch(()=>{full=null;result.textContent='索引暂时无法加载，请重新打开搜索。'})
+ ;(full??=get('content.json?v=29')).then(ps=>{items=withEssays(ps);render()}).catch(()=>{full=null;result.textContent='索引暂时无法加载，请重新打开搜索。'})
  input.oninput=render
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('a',result)?.click()}
 }
@@ -435,7 +563,7 @@ document.addEventListener('click',async e=>{
  if(!e.metaKey&&!e.ctrlKey&&a.matches('[href="/saved/"]')){
   e.preventDefault();const ps=withEssays(await load()).filter(p=>saved().includes(p.path))
   show(`<h2 id="panelTitle">我的收藏</h2><p>保存在这台设备的浏览器里</p>${ps.length?thumbs(ps):'在文章页点击“收藏”，就能在这里找到它。'}`)
- }else if(a.hasAttribute('data-theme-switch'))theme()
+ }else if(a.hasAttribute('data-theme-switch'))theme(e)
  else if(a.hasAttribute('data-music')){panel.close();$('#radio').click()}
  else if(a.hasAttribute('data-single'))single()
  else if(a.hasAttribute('data-find'))search()
@@ -467,7 +595,7 @@ for(const evt of ['click','scroll','resize'])addEventListener(evt,()=>$('.contex
 
 if($('#rotate')){
  const words=['尝到酸味吗？','做梦吗？','看见红色吗？']
- let n=0;setInterval(()=>{if(document.hidden||reduced.matches)return;$('#rotate').textContent=words[++n%words.length];motion($('#rotate'),[{translate:'0 10px',opacity:.1},{translate:'none',opacity:1}])},3100)
+ let n=0;setInterval(()=>{if(document.hidden||reduced.matches||root.classList.contains('motionOff'))return;$('#rotate').textContent=words[++n%words.length];motion($('#rotate'),[{translate:'0 10px',opacity:.1},{translate:'none',opacity:1}])},3100)
 }
 if($('#friend')){
  const friends=all('.friends a')
@@ -504,7 +632,7 @@ if(article){
  $('#jacket').onclick=()=>$('.panorama')?openGallery($('.panorama'),[$('.panorama')]):show($('#jacket').innerHTML,'lightbox')
  const mast=$('.mast')
  mast.addEventListener('pointermove',e=>{
-  if(reduced.matches)return
+  if(reduced.matches||root.classList.contains('motionOff'))return
   mast.style.setProperty('--mx',e.clientX+'px')
   mast.style.setProperty('--my',e.clientY-mast.getBoundingClientRect().top+'px')
  })
@@ -619,20 +747,117 @@ function issues(force=false){
  if(force)issueCache=null
  return issueCache??=jsonGet(api+'?state=all&sort=updated&per_page=100').then(rows=>rows.filter(r=>!r.pull_request&&r.title.startsWith('【博客】'))).catch(e=>{issueCache=null;throw e})
 }
+let quoteOrigin=null
+function renderMessage(content){
+ const message=document.createElement('div')
+ message.className='discussionText'
+ function inline(el,str){
+  const formatting=/\x60([^\x60\n]+)\x60|\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g
+  let pos=0
+  for(const m of str.matchAll(formatting)){
+   const tag=document.createElement(m[1]?'code':m[2]?'b':'a')
+   if(m[4]){
+    try{
+     const url=new URL(m[4])
+     if(!['https:','http:'].includes(url.protocol))continue
+     tag.href=url.href;tag.target='_blank';tag.rel='nofollow noopener noreferrer'
+    }catch{continue}
+   }
+   tag.textContent=m[1]||m[2]||m[3]
+   el.append(str.slice(pos,m.index),tag);pos=m.index+m[0].length
+  }
+  el.append(str.slice(pos))
+ }
+ let block=null
+ for(const line of content.replace(/\r\n?/g,'\n').split('\n')){
+  if(!line.trim()){block=null;continue}
+  const quote=/^>\s?/.test(line),tag=quote?'blockquote':'p'
+  if(block?.localName!==tag){
+   block=document.createElement(tag);message.append(block)
+  }else block.append(document.createElement('br'))
+  inline(block,quote?line.replace(/^>\s?/,''):line)
+ }
+ return message
+}
 if($('#comments')){
  const form=$('#discuss'),text=$('textarea',form),area=$('#threads')
  const topic='【博客】'+doc.dataset.title,cache='draft:'+key
- let selected=''
+ const status=$('#saveNote')
+ let selected='',timerDraft,stored=pref(cache,''),dirty=false,rangeOrigin,selectionRange
+ const sourceKey='draftOrigin:'+key
+ const returnButton=document.createElement('button')
+ returnButton.id='returnToLine';returnButton.type='button';returnButton.textContent='↖ 回到引用处'
+ returnButton.hidden=true
+ $('.conversationHead').append(returnButton)
+ function useOrigin(source){
+  quoteOrigin=source&&article?.children[source.index]&&text.value.startsWith(source.prefix)?source:null
+  returnButton.hidden=!quoteOrigin
+ }
+ returnButton.onclick=()=>{
+  if(!quoteOrigin)return
+  const origin=quoteOrigin,part=article.children[origin.index]
+  if(!part)return
+  const box=part.getBoundingClientRect()
+  const t=selectionRange?.getBoundingClientRect()?.top??(box.top+box.height*origin.fraction)
+  text.blur()
+  goToY(scrollY+t-Math.max(120,innerHeight*.28))
+  motion(part,[{backgroundColor:'var(--line)'},{backgroundColor:'var(--soft)'},{backgroundColor:'transparent'}],2500)
+ }
+
  function counter(){$('#limit').textContent=text.value.length+' / 480'}
- text.value=pref(cache,'');counter()
- text.oninput=counter
+ function saveDraft(showToast=false){
+  clearTimeout(timerDraft)
+  if(!dirty&&!showToast)return
+  if(!showToast&&pref(cache,'')!==stored){
+   status.textContent='另一页有新草稿，点保存可覆盖'
+   return
+  }
+  try{
+   if(text.value&&quoteOrigin)put(sourceKey,quoteOrigin)
+   else localStorage.removeItem(sourceKey)
+   if(text.value)localStorage.setItem(cache,JSON.stringify(text.value))
+   else localStorage.removeItem(cache)
+   stored=text.value;dirty=false
+   status.textContent=stored?'已存在本机':'输入时自动保存在本机'
+   if(showToast)toast(stored?'草稿已保存在本机':'草稿已清空')
+  }catch{status.textContent='浏览器未能保存，请先复制文字'}
+ }
+ function edited(){
+  if(quoteOrigin&&!text.value.startsWith(quoteOrigin.prefix))useOrigin(null)
+  dirty=true;counter()
+  status.textContent='正在保存…'
+  clearTimeout(timerDraft)
+  timerDraft=setTimeout(saveDraft,420)
+ }
+ text.value=stored;counter();useOrigin(pref(sourceKey,null))
+ if(stored)status.textContent='已恢复本机草稿'
+ text.oninput=edited
+ addEventListener('pagehide',()=>saveDraft())
+ addEventListener('storage',e=>{
+  if(e.key!==cache)return
+  if(dirty||document.activeElement===text){status.textContent='另一页有新草稿，点保存可覆盖';return}
+  text.value=stored=pref(cache,'');counter();selectionRange=null;useOrigin(pref(sourceKey,null))
+  status.textContent=stored?'已同步本机草稿':'输入时自动保存在本机'
+ })
+ function wrap(token){
+  const start=text.selectionStart,end=text.selectionEnd
+  if(text.value.length+2*token.length>text.maxLength)return toast('格式会让评论超过 480 字')
+  const previous=text.value.slice(start,end)
+  text.setRangeText(token+previous+token,start,end,'end')
+  text.focus({preventScroll:true});text.setSelectionRange(start+token.length,end+token.length)
+  edited()
+ }
+ $('.makeBold').onclick=()=>wrap('**')
+ $('.makeCode').onclick=()=>wrap(String.fromCharCode(96))
  $('#quote').hidden=!article
  if(article){
   const cite=document.createElement('button')
   cite.id='cite';cite.className='glass';cite.textContent='引用并评论';cite.hidden=true
-  doc.append(cite)
+  const cut=document.createElement('button')
+  cut.id='clipQuote';cut.className='glass';cut.textContent='存明信片';cut.hidden=true
+  doc.append(cite,cut)
   let timer
-  function hide(){clearTimeout(timer);cite.hidden=true}
+  function hide(){clearTimeout(timer);cite.hidden=cut.hidden=true}
   addEventListener('scroll',hide,{passive:true})
   addEventListener('resize',hide)
   addEventListener('keydown',e=>{if(e.key==='Escape')hide()})
@@ -641,31 +866,57 @@ if($('#comments')){
    const sel=getSelection()
    if(!sel?.rangeCount||!article.contains(sel.anchorNode)||!article.contains(sel.focusNode)||!sel.toString().trim())return
    selected=Array.from(sel.toString().trim()).slice(0,180).join('')
-   const r=sel.getRangeAt(0).getBoundingClientRect()
+   const range=sel.getRangeAt(0).cloneRange(),r=range.getBoundingClientRect()
+   let part=range.startContainer
+   while(part&&part.parentElement!==article)part=part.parentElement
+   if(part?.getBoundingClientRect){
+    const box=part.getBoundingClientRect(),rect=article.getBoundingClientRect()
+    rangeOrigin={range,index:Array.prototype.indexOf.call(article.children,part),fraction:Math.max(0,(r.top-box.top)/Math.max(1,box.height)),percent:Math.min(99,Math.max(1,Math.round((r.top-rect.top)*100/Math.max(1,rect.height)))),turn:$('aside .toc .active')?.hash||''}
+   }else rangeOrigin=null
    timer=setTimeout(()=>{
-    cite.style.left=Math.max(10,Math.min(innerWidth-130,r.left+r.width/2-60))+'px'
-    cite.style.top=Math.min(innerHeight-54,r.top<120?r.bottom+10:r.top-52)+'px'
-    cite.hidden=false
+    const left=Math.max(10,Math.min(innerWidth-244,r.left+r.width/2-114))
+    cite.style.left=left+'px'
+    cite.style.top=Math.max(12,Math.min(innerHeight-54,r.top<120?r.bottom+10:r.top-52))+'px'
+    cite.hidden=cut.hidden=false
+    cut.style.left=(left+cite.offsetWidth+6)+'px'
+    cut.style.top=cite.style.top
+    motion(cut,[{opacity:0,translate:'0 8px'},{opacity:1,translate:'none'}],265)
     motion(cite,[{opacity:0,translate:'0 6px'},{opacity:1,translate:'none'}],200)
    },200)
   })
-  cite.onpointerdown=e=>e.preventDefault()
+  cut.onpointerdown=cite.onpointerdown=e=>e.preventDefault()
+  cut.onclick=()=>{hide();getSelection()?.removeAllRanges();makeCard(selected,rangeOrigin?.range)}
   cite.onclick=()=>{hide();$('#quote').click()}
  }
  $('#quote').onclick=()=>{
   if(!selected)return toast('先在正文里选中一句话')
   const quote='> '+selected.replaceAll('\n','\n> ')+'\n\n'
-  if(quote.length+text.value.length>480)return toast('加上这段引用会超过 480 字，请缩短选文或评论')
-  if(!text.value.startsWith(quote))text.value=quote+text.value
-  counter();getSelection()?.removeAllRanges()
+  if(!text.value.startsWith(quote)){
+   if(quote.length+text.value.length>480)return toast('加上这段引用会超过 480 字，请缩短选文或评论')
+   text.value=quote+text.value
+  }
+  if(rangeOrigin){
+   const {range,...origin}=rangeOrigin
+   selectionRange=range
+   useOrigin({...origin,prefix:quote.slice(0,36)})
+  }
+  edited();getSelection()?.removeAllRanges()
   text.focus({preventScroll:true});text.setSelectionRange(text.value.length,text.value.length)
   goToBlock(form,'center')
  }
- $('#preview').onclick=()=>show(`<h2 id="panelTitle">评论预览</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(text.value||'还没有输入评论')}</p>`)
- $('#draft').onclick=()=>{put(cache,text.value);toast(text.value?'草稿已保存在本机':'草稿已清空')}
+ $('#preview').onclick=()=>{
+  show(`<h2 id="panelTitle">评论预览</h2><div class="previewText"></div><div class="line"><small>尚未发布</small><button class="primary" id="backToEdit">继续编辑</button></div>`,'checkDraft')
+  $('.previewText',body).append(renderMessage(text.value.trim()||'还没有输入评论'))
+  $('#backToEdit').onclick=()=>{panel.close();text.focus({preventScroll:true})}
+ }
+ $('#draft').onclick=()=>{
+  if(pref(cache,'')!==stored&&!confirm('用这里的内容覆盖另一页刚保存的草稿？'))return
+  saveDraft(true)
+ }
  form.onsubmit=e=>{
   e.preventDefault()
-  if(!text.value.trim())return
+  if(!text.value.trim()){text.focus();return}
+  saveDraft()
   const url=repoURL+'/new?title='+encodeURIComponent(topic)+'&body='+encodeURIComponent(canonical+'\n\n'+text.value.trim())
   window.open(url,'_blank','noopener,noreferrer')
  }
@@ -673,16 +924,22 @@ if($('#comments')){
  function render(r,sub=false){
   const row=document.createElement('div')
   row.className=sub?'reply':'thread'
-  const who=document.createElement('strong'),link=document.createElement('a'),date=document.createElement('small')
+  const who=document.createElement('div'),link=document.createElement('a'),date=document.createElement('small')
+  who.className='speaker'
+  const name=r.user?.login||'GitHub',avatar=document.createElement('span')
+  avatar.textContent=name.slice(0,1).toUpperCase()
   date.textContent=r.created_at.slice(0,10)
   link.href=r.html_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='回复 ↗'
-  who.append(r.user?.login||'GitHub',date,link)
-  row.append(who,(r.body||'').replace(canonical,'').trim())
+  who.append(avatar,name,date,link)
+  const content=(r.body||'').replace(/\r\n/g,'\n').trim()
+  row.append(who,renderMessage(content.startsWith(canonical)?content.slice(canonical.length).trim():content))
   return row
  }
  let seq=0
  async function readComments(force=false){
   const n=++seq
+  $('#refresh').disabled=true
+  $('#refresh').textContent='读取中…'
   area.textContent='正在读取公开讨论…'
   try{
    const rows=(await issues(force)).filter(r=>r.title===topic)
@@ -696,6 +953,10 @@ if($('#comments')){
     if(r.comments)jsonGet(api+'/'+r.number+'/comments?per_page=100').then(rs=>rs.forEach(c=>row.append(render(c,true)))).catch(()=>row.append('回复加载失败，请到 GitHub 查看。'))
    }
   }catch{if(n===seq)area.textContent='暂时无法读取公开讨论。'}
+  if(n===seq){
+   $('#refresh').disabled=false
+   $('#refresh').textContent='刷新'
+  }
   if(n===seq)area.insertAdjacentHTML('beforeend',`<p><a href="${esc(external)}" target="_blank" rel="noopener">在 GitHub 查看完整讨论 ↗</a></p>`)
  }
  $('#refresh').onclick=()=>readComments(true)
@@ -808,7 +1069,10 @@ if(article){
   clearTimeout(rememberTimer)
   const rect=article.getBoundingClientRect()
   if(rect.top>0||!parts.length)return
-  if(rect.bottom<160)return put(slot,null)
+  if(rect.bottom<160){
+   if(quoteOrigin){const {prefix,...spot}=quoteOrigin;return put(slot,spot)}
+   return put(slot,null)
+  }
   let low=0,high=parts.length-1
   while(low<high){const mid=(low+high)>>1;if(parts[mid].getBoundingClientRect().bottom<110)low=mid+1;else high=mid}
   let index=low
@@ -1049,6 +1313,9 @@ function openOutline(){
  const active=$('.active',body),list=$('.toc>div',body)
  if(active)list.scrollTop=active.getBoundingClientRect().top-list.getBoundingClientRect().top-list.clientHeight*.36
 }
+function turnScene(slug,index){
+ return slug==='genes'?(index===6?'beehive':index===7?'intelligence':'genes'):slug
+}
 function chapterScenery(){
  const button=document.createElement('button')
  button.className='chapterWindow reactive'
@@ -1064,7 +1331,7 @@ function chapterScenery(){
  let previous
  return (idx,fraction)=>{
   if(idx!==previous){
-   const key=recordSlug==='genes'?(idx===6?'beehive':idx===7?'intelligence':'genes'):recordSlug
+   const key=turnScene(recordSlug,idx)
    const tone=key==='beehive'?'#145877':key==='intelligence'?'#126850':base
    all('img',button).forEach(img=>img.classList.toggle('here',img.dataset.place===key))
    if(theme.content!==tone){
@@ -1079,12 +1346,65 @@ function chapterScenery(){
  }
 }
 
+async function makeCard(excerpt,range){
+ const original=$('.mast').dataset.sceneId,title=doc.dataset.title
+ let chapter=original
+ const date=$('.meta a').textContent.trim()
+ let url=canonical,source=$('.turn')?'上下文记录':'随笔'
+ if(!key.startsWith('notes/')&&!key.startsWith('essays/'))source='大学笔记'
+ if(range){
+  const el=range.startContainer.nodeType===1?range.startContainer:range.startContainer.parentElement
+  const part=all('h1[id],h2[id],h3[id],h4[id]',article).findLast(h=>h.contains(el)||!!(h.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING))
+  const turn=all('.turn',article).findLast(h=>h.contains(el)||!!(h.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING))
+  if(part)url+='#'+encodeURIComponent(part.id)
+  if(turn){
+   chapter=turnScene(original,turnHeads.indexOf(turn))
+   source=(el.closest('.ask')?'胡小宁':el.closest('.turn')?'小节标题':'ChatGPT')+'　·　第 '+turn.id.slice(5)+' 轮'
+  }
+ }
+ const quote=excerpt||$('.digestText p').textContent.trim()
+ const img=chapter&&chapter===original?$('.panorama'):new Image()
+ if(!img.getAttribute('src'))img.src='/lagoon/worlds/'+(chapter||'campus')+'.webp'
+ let dark=root.dataset.theme==='night',objectUrl,sequence=0
+ if(panel.open)panel.close()
+ show(`<h2 id="panelTitle">小宁岛明信片</h2><div class="cardStage"><span>正在排版…</span><img alt="" hidden></div><div class="cardActions"><button id="paperColor">换纸色</button><a id="saveCard" class="primary" hidden>保存图片</a></div><small>仅在浏览器生成，扫码回到${url.includes('#')?'这一节':'原文'}。</small>`,'cardWindow')
+ const stage=$('.cardStage'),preview=$('img',stage),save=$('#saveCard'),mode=$('#paperColor')
+ async function draw(){
+  const id=++sequence
+  try{
+   const {drawCard}=await import('/lagoon/postcard.js?v=29')
+   const file=await drawCard({image:img,quote,title,date,url,night:dark,source,accent:root.style.getPropertyValue('--tone').trim()||'#165774'})
+   if(!stage.isConnected||!panel.open||sequence!==id)return
+   if(objectUrl)URL.revokeObjectURL(objectUrl)
+   objectUrl=URL.createObjectURL(file)
+   preview.src=objectUrl;preview.alt=title+'　'+quote
+   preview.hidden=false;$('span',stage).hidden=true
+   save.download='小宁岛 · '+title.replace(/[\\/:*?"<>|]/g,'')+'.png'
+   save.href=objectUrl;save.hidden=false
+   mode.textContent=dark?'换浅色纸':'换深色纸'
+   motion(preview,[{opacity:.4,transform:'translateY(9px) rotate(-1.8deg)'},{opacity:1,transform:'none'}],510)
+  }catch{
+   $('span',stage).textContent='图像没有生成，请检查网络后重试。'
+   preview.hidden=true;$('span',stage).hidden=false;save.hidden=true
+   mode.textContent='重新生成'
+  }
+ }
+ mode.onclick=()=>{dark=!dark;draw()}
+ panel.addEventListener('close',function release(){
+  if(panel.open&&stage.isConnected)return
+  sequence++;if(objectUrl)URL.revokeObjectURL(objectUrl)
+  panel.removeEventListener('close',release)
+ })
+ await draw()
+}
+if($('#savePicture'))$('#savePicture').onclick=()=>makeCard()
+
 function openGallery(img,images){
  let index=images.indexOf(img)
  const count=images.length
  const stop=new AbortController(),opts={signal:stop.signal}
 
- show(`<div class="stage"><img alt=""></div><div class="framebar"><button id="backImage" aria-label="上一张">‹</button><span id="frameCount"></span><button id="forwardImage" aria-label="下一张">›</button><button id="zoomImage">放大</button></div><div class="frameTitle" id="panelTitle"></div>`,'gallery')
+ show(`<div class="stage"><img alt=""></div><div class="framebar"><button id="backImage" aria-label="上一张">‹</button><span id="frameCount"></span><button id="forwardImage" aria-label="下一张">›</button><button id="zoomImage">放大</button>${img.matches('.panorama')?'<button id="frameCard">存明信片</button>':''}</div><div class="frameTitle" id="panelTitle"></div>`,'gallery')
  const stage=$('.stage',body),figure=$('img',stage),zoom=$('#zoomImage')
  function scale(large){
   stage.classList.toggle('magnified',large)
@@ -1111,6 +1431,7 @@ function openGallery(img,images){
  $('#backImage').onclick=()=>display(-1)
  $('#forwardImage').onclick=()=>display(1)
  zoom.onclick=()=>scale(!stage.classList.contains('magnified'))
+ if($('#frameCard'))$('#frameCard').onclick=()=>{stop.abort();makeCard()}
  let swipe
  stage.onpointerdown=e=>{swipe=[e.clientX,e.clientY]}
  stage.onpointerup=e=>{
@@ -1135,7 +1456,7 @@ const turnHeads=recordSlug?all('article .turn'):[]
 const phaseBar=article?document.createElement('div'):null
 const clockLabel=article?document.createElement('button'):null
 const readerPace=article?document.createElement('span'):null
-let currentChapter=-2,percentCached=-1,controlTimer,updateWindow
+let currentChapter=-2,percentCached=-1,controlTimer,updateWindow,beyond=false
 if(article){
  const returnControls=()=>doc.classList.add('controlsShown')
  addEventListener('scroll',()=>{
@@ -1209,13 +1530,16 @@ function updateChapter(y){
  const top=turnHeads[idx]?.getBoundingClientRect().top??135
  const end=turnHeads[idx+1]?.getBoundingClientRect().top??box.bottom
  updateWindow?.(idx,Math.max(0,Math.min(1,(135-top)/Math.max(1,end-top))))
- if(idx===currentChapter)return
+ const pastEnd=box.bottom<122
+ if(idx===currentChapter&&pastEnd===beyond)return
+ beyond=pastEnd
  currentChapter=idx
  const controls=$('.turnStep')
  $('span',controls).textContent=idx===-1?turnHeads.length+' 轮':String(idx+1).padStart(2,'0')+' / '+String(turnHeads.length).padStart(2,'0')
  all('button',controls).forEach((b,i)=>b.disabled=i?idx>=turnHeads.length-1:idx<=0)
  $('span',clockLabel).textContent=idx===-1?'正文':turnHeads[idx].textContent.replace(/^\d+\s+/,'')
- if(idx>=0)label.textContent=turnHeads[idx].textContent
+ if(pastEnd){label.textContent=doc.dataset.title;$('span',clockLabel).textContent='读完了'}
+ else if(idx>=0)label.textContent=turnHeads[idx].textContent
  else label.textContent=doc.dataset.title
 }
 if(article){
@@ -1223,7 +1547,7 @@ if(article){
  let turns
  all('[data-turn]',article).forEach(b=>b.onclick=async()=>{
   try{
-   const log=await (turns??=get('lagoon/records/'+recordSlug+'.json?v=28'))
+   const log=await (turns??=get('lagoon/records/'+recordSlug+'.json?v=29'))
    const md=log[Number(b.dataset.turn)][1]
    const clean=md.replace(/:chatgpt-content-reference\{index="\d+"\}/g,'').replace(/(\w+)(.*?)/g,(_,name,data)=>{
     if(name==='url'){const [text,url]=data.split('');return '['+text+']('+url+')'}

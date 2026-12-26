@@ -159,10 +159,10 @@ function page(url,title,html,type='inner',tone='#4361de',desc='虽千万人吾�
  write(url+'index.html',`<!doctype html><html lang="zh-CN" style="--tone:${tone}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${title?esc(title)+' · ':''}${site}</title><meta name="description" content="${esc(desc)}"><meta name="theme-color" content="${tone}"><link rel="canonical" href="${base}/${esc(canonical)}">
 <meta property="og:title" content="${esc(title||site)}"><meta property="og:image" content="${base}${url==='island/'?sceneImage('isle'):scenes[url.split('/')[1]]?sceneImage(url.split('/')[1]):'/lagoon/ning.webp'}"><link rel="icon" href="/lagoon/logo.svg"><link rel="alternate" type="application/rss+xml" href="/feed.xml">
-<script>try{document.documentElement.dataset.theme=localStorage.theme||'day';document.documentElement.classList.toggle('single',localStorage.single==='true')}catch{}</script>
-${type.includes("reading")?'<link rel="stylesheet" href="/lagoon/records/math.css">':''}<link rel="stylesheet" href="/lagoon/style.css?v=28"><script defer src="/lagoon/main.js?v=28"></script></head>
-<body class="${type}" data-title="${esc(title||site)}">${navigation}${html}${footer}${url==='island/'?'<script defer src="/lagoon/island.js?v=28"></script>':''}
-<div class="dock">${type.includes('reading')?btn('outline','list','文章目录')+btn('listen','mic','朗读正文'):''}${btn('theme','moon','切换明暗')}<button id="radio" class="glass" title="播放或暂停小宁电台">${ico('music-2')}<span>小宁电台</span></button></div>
+<script>try{const r=document.documentElement;r.dataset.theme=localStorage.theme||'day';for(const k of ['single','roomy','paused'])if(localStorage[k]==='true')r.classList.add(k==='paused'?'motionOff':k);const sz=['','20px','22px','15px'][Number(localStorage.size)];if(sz)r.style.setProperty('--size',sz)}catch{}</script>
+${type.includes("reading")?'<link rel="stylesheet" href="/lagoon/records/math.css">':''}<link rel="stylesheet" href="/lagoon/style.css?v=29"><script defer src="/lagoon/main.js?v=29"></script></head>
+<body class="${type}" data-title="${esc(title||site)}">${navigation}${html}${footer}${url==='island/'?'<script defer src="/lagoon/island.js?v=29"></script>':''}
+<div class="dock">${type.includes('reading')?btn('outline','list','文章目录')+btn('listen','mic','朗读正文')+btn('preferences','settings','阅读设置'):''}${btn('theme','moon','切换明暗')}<button id="radio" class="glass" title="播放或暂停小宁电台">${ico('music-2')}<span>小宁电台</span></button></div>
 <button id="helper" title="小宁的工具箱" aria-label="小宁的工具箱"><img src="/lagoon/ning.webp" alt=""></button>
 <dialog id="panel" aria-labelledby="panelTitle">${btn('close','x','关闭')}<section></section></dialog><output id="toast" role="status"></output></body></html>`)
 }
@@ -174,8 +174,11 @@ const feature=`<section id="feature" data-scene="0" aria-label="精选文章"><d
 page('','',`<main class="wrap home">${strip()}<div class="layout"><div>${feature}<div id="feed" class="cards">${posts.map(card).join('')}</div>${pager}</div>${side()}</div></main>`,'landing','#087c9d')
 
 
-const comments=`<section id="comments"><h2>${ico('message-circle')} 评论 <span id="commentCount"></span></h2>
-<form id="discuss"><div class="compose"><textarea maxlength="480" placeholder="写下你的想法…" aria-label="评论" required></textarea><div class="line"><button type="button" id="quote">引用选文</button><button type="button" id="preview">预览</button><small id="limit">0 / 480</small></div></div><div class="actions"><button class="action">前往 GitHub 确认发布 ↗</button><button type="button" id="draft">存为本机草稿</button><button type="button" id="refresh">刷新</button></div></form><div id="threads" aria-live="polite"></div></section>`
+const comments=`<section id="comments"><div class="line conversationHead"><h2>${ico('message-circle')} 评论 <span id="commentCount"></span></h2><button type="button" id="refresh" aria-label="刷新讨论">刷新</button></div>
+<form id="discuss"><div class="compose"><textarea maxlength="480" placeholder="写下你的想法…" aria-label="评论" aria-describedby="saveNote" required></textarea>
+<div class="line writeTools"><button type="button" id="quote">引用选文</button><button class="makeBold" type="button" aria-label="粗体" title="粗体"><b>B</b></button><button class="makeCode" type="button" aria-label="行内代码" title="行内代码">${ico('code')}</button><button type="button" id="preview">预览</button><small id="limit">0 / 480</small></div></div>
+<div class="line sendBar"><div><button type="button" id="draft">保存草稿</button><small role="status" id="saveNote">输入时自动保存在本机</small></div><button class="action">前往 GitHub 确认发布 ↗</button></div>
+</form><div id="threads" aria-live="polite"></div></section>`
 const breadcrumb=(p)=>`<div class="pills"><a href="${p.categories.length?'/categories/'+esc(p.categories[0].slug)+'/':'/archives/'}">${esc(p.kind)}</a>${p.tags.slice(0,3).map(t=>`<a href="/tags/${esc(t.slug)}/"># ${esc(t.name)}</a>`).join('')}</div>`
 function synopsis(p,$){
  if(p.slug)return p.intro
@@ -203,7 +206,7 @@ for(const p of [...posts,...essays.values()]){
 <section class="digest"><div class="line"><button id="fold">${ico('bot')} ${p.slug?'文章导读':'内容摘录'} ${ico('chevron-right')}</button><small>${p.context?'<a href="/contexts/">上下文记录 ↗</a>':'小宁伴读'}</small></div><div class="digestText">${cover(p)}<p>${esc(summary)}</p></div><form id="locate"><input type="search" aria-label="在本文查找" placeholder="输入关键词，跳到相关段落" required><button>查找 ↵</button></form><div id="matches"></div></section>
 <section class="player"><i></i>${ico('mic')}<span id="voice">浏览器朗读</span><button id="speed">1×</button><button data-read class="action">${ico('play')}播放</button><button id="stop" hidden>停止</button></section>
 ${access}${p.note?`<p class="note">${esc(p.note)}</p>`:''}<article id="article-container">${html}</article>
-<div class="signature"><a href="/about/">${brand}</a><strong>${esc(p.title)}</strong><small>${p.day} 发布于胡小宁的博客</small>${breadcrumb(p)}<div class="actions">${btn('size','book-open','切换字号')}${btn('copy','copy','复制链接')}${btn('share','share-2','分享文章')}${btn('focus','expand','切换专注阅读')}<a class="toIsland" href="/island/#${islandStop(p)}">${ico('compass')}小宁岛</a></div></div>
+<div class="signature"><a href="/about/">${brand}</a><strong>${esc(p.title)}</strong><small>${p.day} 发布于胡小宁的博客</small>${breadcrumb(p)}<div class="actions">${btn('size','book-open','阅读设置')}${btn('copy','copy','复制链接')}${btn('share','share-2','分享文章')}${btn('focus','expand','切换专注阅读')}<button id="savePicture">存明信片</button><a class="toIsland" href="/island/#${islandStop(p)}">${ico('compass')}小宁岛</a></div></div>
 <div id="further">${[prev,next].map((q,n)=>`<a href="${addr(q)}">${cover(q)}<div><small>${n?'下一篇 →':'← 上一篇'}</small><b>${esc(q.title)}</b></div></a>`).join('')}</div><h2>${ico('book-marked')} 延伸阅读</h2><div class="thumbs">${related.map(q=>`<a href="${addr(q)}">${cover(q)}<b>${esc(q.title)}</b></a>`).join('')}</div>${comments}</div>${side(toc,true)}</div></main>`,p.context?'reading transcript':'reading',scene?.[0]||p.art[2],summary)
 }
 mapPage({page,ico,btn,posts,esc})
