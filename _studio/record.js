@@ -152,7 +152,21 @@ ${rich(a,slug,state)}`
  const $=load(html,null,false)
  $('h1,h2,h3,h4').not('.turn').each((i,el)=>$(el).attr('id','part-'+i))
  const result=$.html()
- $('details,.bookArt,.respond,.turn,.snippet .line,.katex-html').remove()
+ $('details,.bookArt,.respond,.snippet .line,.katex-html').remove()
+ // Search locations are offsets in the same plain text as the document index.
+ const sections=[]
+ let text='',turn=0
+ for(const node of $.root().contents().toArray()){
+  const id=node.attribs?.id
+  if(id?.startsWith('turn-')){
+   sections.push([text.length,id,++turn])
+   continue
+  }
+  if(id?.startsWith('part-'))sections.push([text.length,id,turn])
+  text+=$(node).text()
+ }
+ const margin=text.length-text.trimStart().length
+ for(const section of sections)section[0]=Math.max(0,section[0]-margin)
  if(result.includes('')||/RICH[\da-f]+PART\d+END/.test(result))throw Error('未完成渲染')
- return {html:result,text:$.root().text().trim(),count:data.length,headings,...state}
+ return {html:result,text:text.trim(),sections,count:data.length,headings,...state}
 }

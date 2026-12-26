@@ -50,15 +50,18 @@ document.addEventListener('click',e=>{
  if(secondTap&&e.target===root&&overLight(e))switchLight(e)
  secondTap=false
 },true)
+function readPath(){try{return decodeURIComponent(location.pathname)}catch{return location.pathname}}
 let catalog,full
 const get=(url)=>fetch('/'+url).then(r=>{if(!r.ok)throw Error(r.status);return r.json()})
-const load=()=>catalog??=get('lagoon/index.json?v=29').catch(err=>{catalog=null;throw err})
+const load=()=>catalog??=get('lagoon/index.json?v=30').catch(err=>{catalog=null;throw err})
 function entries(ps){return ps.map(p=>`<a href="/${esc(p.path)}" class="entry"><time>${esc(p.day)}</time>${esc(p.title)}</a>`).join('')||'<p>这里还没有文章。</p>'}
 const saved=()=>pref('saved',[])
-const withEssays=ps=>ps.flatMap(p=>p.hasEssay?[p,{...p,path:'essays/'+p.slug+'/',title:p.title+' · 随笔',text:p.essayText||''}]:[p])
+const withEssays=ps=>ps.flatMap(p=>p.hasEssay?[p,{...p,path:'essays/'+p.slug+'/',title:p.title+' · 随笔',text:p.essayText||'',intro:p.essayIntro||p.essayText?.slice(0,76)||'',context:0,turns:null,sections:null,essay:true}]:[p])
 if($('#lucky'))$('#lucky').onclick=async()=>{
- const ps=await load()
- location.href='/'+ps[Math.floor(Math.random()*ps.length)].path
+ try{
+  const ps=await load()
+  location.href='/'+ps[Math.floor(Math.random()*ps.length)].path
+ }catch{toast('文章列表暂时没载入，请稍后再试')}
 }
 const feature=$('#feature')
 if(pref('paused',false))root.classList.add('motionOff')
@@ -264,11 +267,20 @@ if($('#bars')||$('.pins'))load().then(ps=>{
    badge.onanimationend=()=>motion(badge,[{transform:'none'},{transform:`translateY(-${5+i}px) rotate(${i%2?-9:9}deg)`},{transform:'none'}],950)
   }
  })
-}).catch(()=>{$('#numbers').textContent='数据未能载入，请刷新页面。'})
+}).catch(()=>{
+ const stats=$('#numbers')
+ if(stats)stats.textContent='数据未能载入，请刷新页面。'
+ for(const box of all('.pins')){
+  const link=document.createElement('a')
+  link.href='/badges/'
+  link.textContent='重新打开徽章墙 ↗'
+  box.replaceChildren(link)
+ }
+})
 // Keep the paragraph under the reader's eye when reflow changes its offset.
-function reflow(apply){
+function holdReadingPlace(){
  const page=$('article')
- if(!page){apply();return}
+ if(!page)return ()=>{}
  const focusY=Math.min(innerHeight*.31,233)
  let before=page.getBoundingClientRect(),children=page.children,anchor
  if(before.top<focusY&&before.bottom>focusY&&children.length){
@@ -280,7 +292,7 @@ function reflow(apply){
   }
   anchor=children[lo]
  }else if(before.bottom<=focusY)anchor=$('#comments').getBoundingClientRect().top<innerHeight*.5?$('#comments'):$('.signature')
- if(!anchor){apply();return}
+ if(!anchor)return ()=>{}
  // For a long paragraph, identify a visible character when the browser supports it.
  const rect=anchor.getBoundingClientRect()
  const x=Math.max(8,rect.left+rect.width*.44)
@@ -296,10 +308,12 @@ function reflow(apply){
  }catch{}
  before=anchor.getBoundingClientRect()
  const fraction=Math.max(0,Math.min(1,(focusY-before.top)/Math.max(1,before.height)))
- apply()
- const after=anchor.getBoundingClientRect()
- const amount=after.top-before.top+fraction*(after.height-before.height)
- if(Math.abs(amount)>.5)scrollBy({top:amount,behavior:'instant'})
+ const goal=before.top+fraction*before.height
+ return ()=>{
+  const after=anchor.getBoundingClientRect()
+  const amount=after.top+fraction*after.height-goal
+  if(Math.abs(amount)>.5)scrollBy({top:amount,behavior:'instant'})
+ }
 }
 const sizes=['','20px','22px','15px']
 function size(n){
@@ -317,6 +331,37 @@ function liveMotion(on){
  window.dispatchEvent(new Event('motionchange'))
 }
 function readerMenu(){
+ // Take the text anchor before a modal covers it. Reuse it through all adjustments.
+ const restore=holdReadingPlace()
+ const ctrl=new AbortController(),{signal}=ctrl
+ const align=()=>{if(!signal.aborted)restore()}
+ let changed=false
+ function reflow(apply){
+  changed=true
+  apply()
+  align()
+  requestAnimationFrame(align)
+ }
+ panel.addEventListener('close',()=>{
+  if(!changed)return
+  // A slow WebKit page can still settle on the initial fragment after the sheet closed.
+  const stop=()=>ctrl.abort()
+  for(const kind of ['pointerdown','wheel','touchmove','keydown','pagehide','hashchange']){
+   addEventListener(kind,stop,{signal,passive:true,once:true})
+  }
+  align()
+  requestAnimationFrame(align)
+  const settle=()=>requestAnimationFrame(()=>{
+   align()
+   requestAnimationFrame(()=>{align();stop()})
+  })
+  if(document.readyState==='complete')settle()
+  else{
+   addEventListener('load',settle,{signal,once:true})
+   addEventListener('scroll',align,{signal,passive:true})
+   setTimeout(stop,9000)
+  }
+ },{once:true})
  const groups=[
   ['size','字号',[[3,'小'],[0,'默认'],[1,'大'],[2,'特大']]],
   ['leading','行间距',[[0,'默认'],[1,'宽松']]],
@@ -362,7 +407,7 @@ function readerMenu(){
 }
 
 if($('article')){
- const key=decodeURIComponent(location.pathname).slice(1).replace(/index\.html$/,'')
+ const key=readPath().slice(1).replace(/index\.html$/,'')
  const mark=$('#bookmark')
  function sync(){mark.setAttribute('aria-pressed',saved().includes(key));mark.title=saved().includes(key)?'取消收藏':'收藏文章';mark.setAttribute('aria-label',mark.title)}
  mark.onclick=()=>{let s=saved();put('saved',s.includes(key)?s.filter(x=>x!==key):[...s,key]);sync()}
@@ -380,8 +425,8 @@ if($('article')){
 }
 
 const doc=document.body
-const key=decodeURIComponent(location.pathname).slice(1).replace(/index\.html$/,'')
-const activePath=()=>decodeURIComponent(location.pathname).replace(/index\.html$/,'')
+const key=readPath().slice(1).replace(/index\.html$/,'')
+const activePath=()=>readPath().replace(/index\.html$/,'')
 const canonical=$('link[rel=canonical]').href
 const historyList=()=>pref('trail',[])
 let messageTime
@@ -391,7 +436,9 @@ async function copyText(t){
 }
 function single(){
  panel.close()
- reflow(()=>focusColumn(!root.classList.contains('single')))
+ const restore=holdReadingPlace()
+ focusColumn(!root.classList.contains('single'))
+ restore()
 }
 const theme=e=>switchLight(e)
 const markRead=()=>{
@@ -436,7 +483,11 @@ if($('#shift')){
  const rail=$('.rail')
  $('#shift').onclick=()=>rail.scrollTo({left:rail.scrollLeft+rail.clientWidth>=rail.scrollWidth-2?0:rail.scrollLeft+rail.clientWidth*.75,behavior:'smooth'})
  rail.onwheel=e=>{if(e.deltaY&&rail.scrollWidth>rail.clientWidth&&((e.deltaY>0&&rail.scrollLeft+rail.clientWidth<rail.scrollWidth-1)||(e.deltaY<0&&rail.scrollLeft>0))){e.preventDefault();rail.scrollLeft+=e.deltaY}}
- if($('.selected',rail))rail.scrollLeft=$('.selected',rail).offsetLeft-rail.offsetLeft-120
+ const selected=$('.selected',rail)
+ if(selected&&selected.getBoundingClientRect().right>rail.getBoundingClientRect().right){
+  const item=selected.previousElementSibling||selected
+  rail.scrollLeft=item.getBoundingClientRect().left-rail.getBoundingClientRect().left
+ }
 }
 let pointerFrame=0,eventPos
 document.addEventListener('pointermove',e=>{
@@ -458,11 +509,14 @@ document.addEventListener('pointermove',e=>{
 feature?.addEventListener('pointerleave',()=>{feature.style.setProperty('--tx','0px');feature.style.setProperty('--ty','0px')})
 const routeCover=(target,vt)=>{
  if(!vt)return
+ // Navigation can interrupt the animation before the next page opts in.
+ vt.ready.catch(()=>{})
+ vt.finished.catch(()=>{})
+ vt.updateCallbackDone?.catch(()=>{})
  if(reduced.matches||root.classList.contains('motionOff')){vt.skipTransition();return}
  if(!target)return
  target.style.viewTransitionName='article-cover'
  const complete=()=>target.style.removeProperty('view-transition-name')
- vt.ready.catch(()=>{})
  vt.finished.then(complete,complete)
 }
 function matchCover(url){
@@ -485,48 +539,227 @@ addEventListener('pageswap',e=>routeCover(departure||matchCover(e.activation?.en
 addEventListener('pagereveal',e=>{departure=null;routeCover(mastArt()||matchCover(window.navigation?.activation?.from?.url),e.viewTransition)})
 const pager=$('.pager')
 if(pager){
- const list=$('#feed')||$('#archive'),cards=[...list.children],size=20,max=Math.ceil(cards.length/size)
- function paginate(page,move){
+ const list=$('#feed')||$('#archive'),cards=[...list.children],size=20
+ const filter=$('#shelfQuery'),sort=$('#shelfOrder'),empty=$('#noTitles')
+ const pageState=()=>filter?{filter:filter.value,order:sort.value}:{}
+ function paginate(page,move,update=false){
+  const words=terms(filter?.value||'')
+  const chosen=words.length?cards.filter(el=>words.every(w=>el.dataset.search.includes(w))):cards
+  const max=Math.max(1,Math.ceil(chosen.length/size))
   const n=Math.min(max,Math.max(1,Math.trunc(+page)||1))
-  cards.forEach((a,i)=>a.hidden=Math.floor(i/size)!==n-1)
-  if(max<=1)return
-  const button=(x,str)=>`<button data-n="${x}" class="${n===x?'active':''}">${str||x}</button>`
-  let html=n>1?button(n-1,'‹'):''
-  for(let i=1;i<=max;i++)html+=i===1||i===max||Math.abs(n-i)<2?button(i):Math.abs(i-n)===2?'…':''
-  pager.innerHTML=html+(n<max?button(n+1,'›'):'')+`<input type="text" inputmode="numeric" placeholder="跳转" aria-label="输入页码回车跳转">`
-  all('button',pager).forEach(b=>b.onclick=()=>paginate(b.dataset.n,true))
-  $('input',pager).onkeydown=e=>{if(e.key==='Enter')paginate(e.target.value,true)}
-  if(move){
-   const url=new URL(location.href);url.searchParams.set('page',n);history.pushState({},'',url)
-   list.scrollIntoView();motion(list,[{opacity:.3,translate:'0 14px'},{opacity:1,translate:'none'}])
+  const order=sort?.value==='asc'?[...chosen].reverse():chosen
+  const active=new Set(order.slice((n-1)*size,n*size))
+  for(const card of cards)card.hidden=!active.has(card)
+  if(filter){
+   empty.hidden=!!chosen.length
+   $('#shelfCount').textContent=chosen.length+' 篇'
+   if(list.dataset.order!==sort.value){
+    list.dataset.order=sort.value
+    list.replaceChildren(...(sort.value==='asc'?[...cards].reverse():cards))
+   }
+  }
+  pager.hidden=max<=1
+  if(max>1){
+   const button=(x,str)=>`<button data-n="${x}" class="${n===x?'active':''}" aria-label="${str==='‹'?'上一页':str==='›'?'下一页':'第 '+x+' 页'}"${n===x?' aria-current="page"':''}>${str||x}</button>`
+   let html=n>1?button(n-1,'‹'):''
+   for(let i=1;i<=max;i++)html+=i===1||i===max||Math.abs(n-i)<2?button(i):Math.abs(i-n)===2?'…':''
+   pager.innerHTML=html+(n<max?button(n+1,'›'):'')+`<input type="text" inputmode="numeric" placeholder="跳转" aria-label="输入页码回车跳转">`
+   all('button',pager).forEach(b=>b.onclick=()=>paginate(b.dataset.n,true))
+   $('input',pager).onkeydown=e=>{if(e.key==='Enter')paginate(e.target.value,true)}
+  }else pager.replaceChildren()
+  if(move||update){
+   const url=new URL(location.href)
+   if(n===1)url.searchParams.delete('page')
+   else url.searchParams.set('page',n)
+   // Keep local search terms out of URLs, referrers and bookmarks.
+   history[move?'pushState':'replaceState']({...history.state,...pageState()},'',url)
+   if(move)(filter?.parentElement||list).scrollIntoView()
+   if(!update)motion(list,[{opacity:.25,translate:'0 12px'},{opacity:1,translate:'none'}])
   }
  }
- const restore=()=>paginate(new URL(location.href).searchParams.get('page'))
+ const restore=()=>{
+  if(filter){
+   filter.value=history.state?.filter||''
+   sort.value=history.state?.order==='asc'?'asc':'desc'
+  }
+  paginate(new URL(location.href).searchParams.get('page'))
+ }
  restore();addEventListener('popstate',restore)
+ if(filter){
+  filter.oninput=sort.onchange=()=>paginate(1,false,true)
+  filter.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('.entry:not([hidden])',list)?.click()}
+  $('button',empty).onclick=()=>{filter.value='';paginate(1,false,true);filter.focus()}
+ }
+}
+if($('#fieldQuery')){
+ const list=$('.clusters'),filter=$('#fieldQuery'),sort=$('#fieldOrder'),empty=$('#noFields')
+ const tags=Array.from(list.children,el=>{
+  const name=$(':scope > a b',el).textContent
+  const articles=all('.mini',el)
+  return {el,name,articles,recent:el.dataset.date,count:articles.length}
+ })
+ const orderByName=new Intl.Collator('zh-Hans-CN',{numeric:true})
+ function screen(){
+  const words=terms(filter.value)
+  let n=0
+  for(const {el,name,articles} of tags){
+   const group=name.toLowerCase(),matches=words.every(w=>group.includes(w))
+   const subset=matches?articles:articles.filter(a=>words.every(w=>group.includes(w)||$('span',a).textContent.toLowerCase().includes(w)))
+   el.hidden=!subset.length
+   if(el.hidden)continue
+   ++n
+   const visible=new Set(subset.slice(0,list.classList.contains('tags')?3:10))
+   for(const a of articles)a.hidden=!visible.has(a)
+  }
+  empty.hidden=!!n
+  $('#fieldCount').textContent=n+' / '+tags.length
+  history.replaceState({...history.state,topic:filter.value,order:sort.value},'')
+ }
+ function resort(){
+  const ordered=tags.slice()
+  if(sort.value==='name')ordered.sort((a,b)=>orderByName.compare(a.name,b.name))
+  if(sort.value==='new')ordered.sort((a,b)=>b.recent.localeCompare(a.recent))
+  list.replaceChildren(...ordered.map(t=>t.el))
+  screen()
+  if(document.activeElement===sort)motion(list,[{opacity:.4,translate:'0 7px'},{opacity:1,translate:'none'}])
+ }
+ filter.value=history.state?.topic||''
+ sort.value=['new','name'].includes(history.state?.order)?history.state.order:'count'
+ filter.oninput=screen
+ filter.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('.cluster:not([hidden])>a',list)?.click()}
+ sort.onchange=resort
+ $('button',empty).onclick=()=>{filter.value='';screen();filter.focus()}
+ resort()
 }
 const mini=ps=>ps.map(p=>`<a class="mini" href="/${esc(p.path)}"><span>${esc(p.title)}</span><small>${p.day.slice(5)}</small></a>`).join('')
 const thumbs=ps=>`<div class="thumbs">${ps.map(p=>{
  const [i,name,tone]=p.art
+ if(p.scene)return `<a href="/${esc(p.path)}"><span class="cover photoThumb"><img alt="" loading="lazy" src="/lagoon/worlds/${esc(p.slug)}-mini.webp"></span><b>${esc(p.title)}</b></a>`
  return `<a href="/${esc(p.path)}"><span class="cover" style="--paint:${tone}"><b>${esc(name)}</b><i class="obj o${i%16} ${i>=16?'tech':''}" style="--ox:${i%4*100/3}%;--oy:${Math.floor(i%16/4)*100/3}%"></i></span><b>${esc(p.title)}</b></a>`
 }).join('')}</div>`
-const field=()=>`<input type="search" aria-label="搜索文章" placeholder="搜索标题、标签或正文" autofocus>`
-function search(){
- show(`<h2 id="panelTitle">搜索</h2>${field()}<div id="results">正在读取文章…</div>`,'wide')
- const input=$('input',body),result=$('#results')
- input.focus()
- let items=[]
- function render(){
-  const words=input.value.toLowerCase().trim().split(/\s+/).filter(Boolean)
-  const matches=items.map(p=>{
-   const head=(p.title+' '+p.kind+' '+p.tags.map(t=>t.name).join(' ')).toLowerCase()
-   const score=words.map(w=>p.title.toLowerCase().includes(w)?5:head.includes(w)?3:p.text.toLowerCase().includes(w)?1:0)
-   return [p,score.includes(0)?0:score.reduce((a,b)=>a+b,1)]
-  }).filter(([,v])=>v).sort((a,b)=>b[1]-a[1]).map(([p])=>p)
-  result.innerHTML=words.length?`<h3>${matches.length} 篇匹配</h3>`+(matches.length?thumbs(matches):'没有找到，换个关键词试试。'):`<h3>最近发布</h3>${thumbs(items.slice(0,6))}<h3>重读旧文</h3>${thumbs(items.filter(p=>!p.slug).filter((p,i)=>i%23===0).slice(0,6))}<h3>常用标签</h3><div class="cloud">${$('.cloud')?.innerHTML||'<a href="/tags/">浏览全部标签</a>'}</div>`
+const field=()=>`<input type="search" aria-label="搜索文章" placeholder="搜索标题、标签、正文或原话" enterkeyhint="search" maxlength="128" autofocus>`
+function terms(q){return [...new Set(q.trim().toLowerCase().split(/\s+/u).filter(Boolean))]}
+function paintWords(text,words){
+ if(!words.length)return esc(text)
+ const pattern=new RegExp(words.map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).sort((a,b)=>b.length-a.length).join('|'),'giu')
+ let out='',n=0
+ for(const match of text.matchAll(pattern)){
+  out+=esc(text.slice(n,match.index))+'<mark>'+esc(match[0])+'</mark>'
+  n=match.index+match[0].length
  }
- ;(full??=get('content.json?v=29')).then(ps=>{items=withEssays(ps);render()}).catch(()=>{full=null;result.textContent='索引暂时无法加载，请重新打开搜索。'})
+ return out+esc(text.slice(n))
+}
+function findPassages(item,words){
+ const {p,content}=item
+ const offsets=p.sections||[[0,'',0]]
+ const best=new Map()
+ for(let i=0;i<offsets.length;i++){
+  const [offset,id,turn]=offsets[i]
+  const last=offsets[i+1]?.[0]??content.length
+  if(turn&&id==='turn-'+turn&&words.every(w=>p.turns[turn-1].toLowerCase().includes(w))){
+   best.set(turn,{id,turn,score:words.length+1,pos:offset,start:offset,end:last})
+   continue
+  }
+  const part=content.slice(offset,last)
+  const hits=words.map(w=>part.indexOf(w)).filter(n=>n>=0)
+  if(!hits.length){
+   if(turn&&!best.has(turn)&&id==='turn-'+turn&&words.some(w=>p.turns[turn-1].toLowerCase().includes(w))){
+    best.set(turn,{id,turn,score:.5,pos:offset,start:offset,end:last})
+   }
+   continue
+  }
+  const pos=Math.min(...hits)
+  const score=hits.length+(pos<=35 ? .25 : 0)
+  if(!best.has(turn)||best.get(turn).score<score)best.set(turn,{id,turn,score,pos:offset+pos,start:offset,end:last})
+ }
+ return [...best.values()].sort((a,b)=>b.score-a.score||a.pos-b.pos)
+}
+function foundRow(item,words){
+ const {p,title}=item
+ const hits=findPassages(item,words)
+ const titleMatch=words.every(w=>title.includes(w)||title.includes(w.replaceAll('和','与')))
+ const link=hit=>'/'+esc(p.path)+(hit?.id?'#'+encodeURIComponent(hit.id):'')
+ const hit=hits[0],go=titleMatch?null:hit
+ const paint=str=>paintWords(str,words)
+ const excerpt=()=>{
+  if(!hit||titleMatch)return paint(p.intro||p.text.slice(0,84)||'旧文仅收录标题')
+  let start=Math.max(hit.start,hit.pos-25)
+  if(start>0&&/[\uDC00-\uDFFF]/.test(p.text[start]))start--
+  const end=Math.min(hit.end,start+Math.max(108,words[0].length+38))
+  return (start>hit.start?'…':'')+paint(p.text.slice(start,end).replace(/\s+/g,' ').trim())+(end<hit.end?'…':'')
+ }
+ const label=go?.turn?'第 '+go.turn+' 轮　'+p.turns[go.turn-1]:p.context?p.context+' 轮对话':p.kind
+ const scene=turnScene(p.slug,(go?.turn||0)-1)
+ const [i,name,tone]=p.art
+ const cover=p.scene?`<img class="foundArt" src="/lagoon/worlds/${scene}-mini.webp" loading="lazy" alt="">`:
+  `<span aria-hidden="true" class="cover" style="--paint:${tone}"><b>${esc(name)}</b><i class="obj o${i%16} ${i>=16?'tech':''}" style="--ox:${i%4*100/3}%;--oy:${Math.floor(i%16/4)*100/3}%"></i></span>`
+ const other=p.context&&hits.filter(h=>h!==go)
+ const more=other?.length?`<div class="otherHits"><small>相关轮次</small>${other.sort((a,b)=>a.turn-b.turn).map(seg=>`<a href="${link(seg)}" title="${esc(p.turns[seg.turn-1])}">第 ${seg.turn} 轮</a>`).join('')}</div>`:''
+ return `<div class="foundRow"><a href="${link(go)}">${cover}<div><small><time${go?.turn?' class="turnDate"':''}>${p.day}　</time>${paint(label)}</small><b>${paint(p.title)}</b><p>${excerpt()}</p></div></a>${more}</div>`
+}
+function search(query=''){
+ if(typeof query!=='string')query=''
+ show(`<h2 id="panelTitle">搜索</h2>${field()}<div id="results">正在读取文章…</div>`,'wide finder')
+ const input=$('input',body),result=$('#results')
+ input.value=query
+ input.focus()
+ let items,selected=-1,links=[]
+ function render(){
+  if(!items||!result.isConnected)return
+  selected=-1
+  result.scrollTop=0
+  const words=terms(input.value)
+  if(!words.length){
+   const fresh=items.filter(x=>!x.p.essay).map(x=>x.p)
+   result.innerHTML=`<h3>最近发布</h3>${thumbs(fresh.slice(0,6))}<h3>重读旧文</h3>${thumbs(fresh.filter(p=>!p.slug).filter((p,i)=>i%23===0).slice(0,6))}<h3>常用标签</h3><div class="cloud">${$('.cloud')?.innerHTML||'<a href="/tags/">浏览全部标签</a>'}</div>`
+  }else{
+   const matches=[]
+   for(const item of items){
+    const {title,head,content}=item
+    let score=0
+    for(const word of words){
+     const n=title===word?12:title.includes(word)?7:head.includes(word)?3:content.includes(word)?1:0
+     if(!n){
+      if(word.includes('和')&&title.includes(word.replaceAll('和','与'))){score+=6;continue}
+      score=0;break
+     }
+     score+=n
+    }
+    if(score)matches.push([item,score])
+   }
+   matches.sort(([,a],[,b])=>b-a)
+   const n=matches.length
+   result.innerHTML=`<div class="line howMany"><strong role="status">${n?'找到 '+n+' 篇':'没有找到匹配的文章'}</strong><small>${n?'↑ ↓ 选择　回车打开':'试试缩短关键词'}</small></div>`+
+    (n?`<div class="hits">${matches.map(([item])=>foundRow(item,words)).join('')}</div>`:`<div class="noMatches"><a href="/tags/">查看全部标签 ↗</a><a href="/contexts/">按轮次找对话 ↗</a></div>`)
+  }
+  links=all('a',result)
+ }
+ ;(full??=get('content.json?v=30')).then(ps=>{
+  items=withEssays(ps).map(p=>({p,title:p.title.toLowerCase(),head:[p.kind,...p.tags.map(t=>t.name),...p.turns||[]].join(' ').toLowerCase(),content:p.text.toLowerCase()}))
+  render()
+ }).catch(()=>{full=null;result.textContent='索引暂时无法加载，请重新打开搜索。'})
+ result.onclick=e=>{
+  const a=e.target.closest('a')
+  if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.pathname!==location.pathname||!a.hash)return
+  const section=document.getElementById(a.hash.slice(1))
+  if(section){e.preventDefault();panel.close();takeAnchor(section)}
+ }
  input.oninput=render
- input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('a',result)?.click()}
+ input.onkeydown=e=>{
+  if(e.isComposing||!links.length)return
+  if(e.key==='Enter'){
+   e.preventDefault()
+   const link=links[Math.max(0,selected)]
+   link?.click()
+  }
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+   e.preventDefault()
+   links[selected]?.classList.remove('chosen')
+   selected=e.key==='ArrowDown'?(selected+1)%links.length:selected<=0?links.length-1:selected-1
+   links[selected].classList.add('chosen')
+   links[selected].scrollIntoView({block:'nearest',behavior:'instant'})
+  }
+ }
 }
 $('#search').onclick=search
 const tools=`<div class="actions"><button data-theme-switch>切换明暗</button><button data-single>切换栏数</button><a href="/saved/">我的收藏</a><button data-music>小宁电台</button><button data-find>搜索</button></div>`
@@ -561,7 +794,10 @@ document.addEventListener('click',async e=>{
  const a=e.target.closest('a,button')
  if(!a)return
  if(!e.metaKey&&!e.ctrlKey&&a.matches('[href="/saved/"]')){
-  e.preventDefault();const ps=withEssays(await load()).filter(p=>saved().includes(p.path))
+  e.preventDefault()
+  let ps
+  try{ps=withEssays(await load()).filter(p=>saved().includes(p.path))}
+  catch{return show('<h2 id="panelTitle">我的收藏</h2><p>文章列表未能载入，收藏仍保存在本机。</p>')}
   show(`<h2 id="panelTitle">我的收藏</h2><p>保存在这台设备的浏览器里</p>${ps.length?thumbs(ps):'在文章页点击“收藏”，就能在这里找到它。'}`)
  }else if(a.hasAttribute('data-theme-switch'))theme(e)
  else if(a.hasAttribute('data-music')){panel.close();$('#radio').click()}
@@ -619,7 +855,7 @@ if($('#plot'))load().then(ps=>{
   all('button',$('#plot')).forEach((a,i)=>a.onclick=()=>show(`<h2 id="panelTitle">${b.textContent} 年 ${i+1} 月</h2>`+entries(months[i])))
  })
  buttons[0].click()
-})
+}).catch(()=>{$('#plot').textContent='月度统计暂时无法加载。'})
 const article=$('article')
 if(article){
  $('#focus').onclick=single
@@ -858,11 +1094,37 @@ if($('#comments')){
   doc.append(cite,cut)
   let timer
   function hide(){clearTimeout(timer);cite.hidden=cut.hidden=true}
-  addEventListener('scroll',hide,{passive:true})
-  addEventListener('resize',hide)
-  addEventListener('keydown',e=>{if(e.key==='Escape')hide()})
+  let tracking=false
+  const discard=()=>{tracking=false;hide()}
+  function position(){
+   if(!tracking||!rangeOrigin||panel.open)return
+   const r=rangeOrigin.range.getBoundingClientRect()
+   if(!r.width||r.bottom<60||r.top>innerHeight-10){hide();return}
+   const wasHidden=cite.hidden
+   cite.hidden=cut.hidden=false
+   const width=cite.offsetWidth+cut.offsetWidth+6
+   const left=Math.max(8,Math.min(innerWidth-width-8,r.left+r.width/2-width/2))
+   const below=r.top<120||matchMedia('(pointer: coarse)').matches&&r.bottom<innerHeight-136
+   cite.style.left=left+'px'
+   cite.style.top=Math.max(12,Math.min(innerHeight-54,below?r.bottom+12:r.top-52))+'px'
+   cut.style.left=(left+cite.offsetWidth+6)+'px'
+   cut.style.top=cite.style.top
+   if(wasHidden){
+    motion(cut,[{opacity:0,translate:'0 8px'},{opacity:1,translate:'none'}],265)
+    motion(cite,[{opacity:0,translate:'0 6px'},{opacity:1,translate:'none'}],200)
+   }
+  }
+  function moveSelection(){
+   if(!tracking)return
+   clearTimeout(timer)
+   if(!cite.hidden)position()
+   timer=setTimeout(position,150)
+  }
+  addEventListener('scroll',moveSelection,{passive:true})
+  addEventListener('resize',moveSelection)
+  addEventListener('keydown',e=>{if(e.key==='Escape')discard()})
   document.addEventListener('selectionchange',()=>{
-   hide()
+   discard()
    const sel=getSelection()
    if(!sel?.rangeCount||!article.contains(sel.anchorNode)||!article.contains(sel.focusNode)||!sel.toString().trim())return
    selected=Array.from(sel.toString().trim()).slice(0,180).join('')
@@ -873,20 +1135,12 @@ if($('#comments')){
     const box=part.getBoundingClientRect(),rect=article.getBoundingClientRect()
     rangeOrigin={range,index:Array.prototype.indexOf.call(article.children,part),fraction:Math.max(0,(r.top-box.top)/Math.max(1,box.height)),percent:Math.min(99,Math.max(1,Math.round((r.top-rect.top)*100/Math.max(1,rect.height)))),turn:$('aside .toc .active')?.hash||''}
    }else rangeOrigin=null
-   timer=setTimeout(()=>{
-    const left=Math.max(10,Math.min(innerWidth-244,r.left+r.width/2-114))
-    cite.style.left=left+'px'
-    cite.style.top=Math.max(12,Math.min(innerHeight-54,r.top<120?r.bottom+10:r.top-52))+'px'
-    cite.hidden=cut.hidden=false
-    cut.style.left=(left+cite.offsetWidth+6)+'px'
-    cut.style.top=cite.style.top
-    motion(cut,[{opacity:0,translate:'0 8px'},{opacity:1,translate:'none'}],265)
-    motion(cite,[{opacity:0,translate:'0 6px'},{opacity:1,translate:'none'}],200)
-   },200)
+   tracking=!!rangeOrigin
+   timer=setTimeout(position,200)
   })
   cut.onpointerdown=cite.onpointerdown=e=>e.preventDefault()
-  cut.onclick=()=>{hide();getSelection()?.removeAllRanges();makeCard(selected,rangeOrigin?.range)}
-  cite.onclick=()=>{hide();$('#quote').click()}
+  cut.onclick=()=>{discard();getSelection()?.removeAllRanges();makeCard(selected,rangeOrigin?.range)}
+  cite.onclick=()=>{discard();$('#quote').click()}
  }
  $('#quote').onclick=()=>{
   if(!selected)return toast('先在正文里选中一句话')
@@ -967,7 +1221,7 @@ if($('#comments')){
 if($('#savedList'))load().then(ps=>{
  const items=withEssays(ps).filter(p=>saved().includes(p.path))
  $('#savedList').innerHTML=items.length?thumbs(items):'<a href="/archives/">选一篇文章开始收藏 ↗</a>'
-})
+}).catch(()=>{$('#savedList').textContent='文章列表未能载入，收藏仍保存在本机。'})
 
 // Draw the cover in CSS coordinates so the cursor and the particles share a frame.
 const sky=$('.atmosphere')
@@ -1372,7 +1626,7 @@ async function makeCard(excerpt,range){
  async function draw(){
   const id=++sequence
   try{
-   const {drawCard}=await import('/lagoon/postcard.js?v=29')
+   const {drawCard}=await import('/lagoon/postcard.js?v=30')
    const file=await drawCard({image:img,quote,title,date,url,night:dark,source,accent:root.style.getPropertyValue('--tone').trim()||'#165774'})
    if(!stage.isConnected||!panel.open||sequence!==id)return
    if(objectUrl)URL.revokeObjectURL(objectUrl)
@@ -1547,7 +1801,7 @@ if(article){
  let turns
  all('[data-turn]',article).forEach(b=>b.onclick=async()=>{
   try{
-   const log=await (turns??=get('lagoon/records/'+recordSlug+'.json?v=29'))
+   const log=await (turns??=get('lagoon/records/'+recordSlug+'.json?v=30'))
    const md=log[Number(b.dataset.turn)][1]
    const clean=md.replace(/:chatgpt-content-reference\{index="\d+"\}/g,'').replace(/(\w+)(.*?)/g,(_,name,data)=>{
     if(name==='url'){const [text,url]=data.split('');return '['+text+']('+url+')'}
@@ -1566,3 +1820,37 @@ all('.journal').forEach(section=>{
   if(link){link.classList.add('bookmarked');start.href=link.href;start.firstChild.textContent='继续第 '+Number(point.turn.slice(6))+' 轮 '}
  }
 })
+
+if($('#beaconScene')){
+ const scene=$('#beaconScene'),beam=$('.beam'),beacon=$('.beacon')
+ const hint=readPath().split('/').filter(s=>s&&s!=='index.html').at(-1)?.replace(/\.html?$/i,'').replaceAll('-',' ').trim()||''
+ const query=/^[\p{L}\p{N} ]{2,42}$/u.test(hint)&&hint!=='404'?hint:''
+ let lamp
+ function positionLight(){
+  lamp=lightPoint(scene,.896,.157)
+  if(!lamp)return
+  beam.style.left=lamp[0]+'px'
+  beam.style.top=lamp[1]+'px'
+  beam.classList.add('lit')
+ }
+ scene.addEventListener('load',positionLight)
+ new ResizeObserver(positionLight).observe(scene)
+ positionLight()
+ function rotate(e){
+  if(!lamp||reduced.matches||root.classList.contains('motionOff'))return
+  const b=beacon.getBoundingClientRect()
+  const angle=Math.atan2(lamp[1]+b.top-e.clientY,lamp[0]+b.left-e.clientX)
+  beam.style.setProperty('--tilt',Math.max(-1.18,Math.min(.36,angle))+'rad')
+ }
+ beacon.addEventListener('pointermove',rotate)
+ beacon.addEventListener('pointerdown',rotate)
+ beacon.addEventListener('pointerleave',()=>beam.style.removeProperty('--tilt'))
+ $('#lookUp').onclick=()=>search(query)
+ if(query)load().then(ps=>{
+  const related=ps.filter(p=>p.title.toLowerCase().includes(query.toLowerCase())||p.path.split('/').includes(query))
+  if(related.length){
+   const other=ps.filter(p=>!related.includes(p)&&p.tags.some(t=>related[0].tags.includes(t)))
+   $('#suggestions').innerHTML='<h2>你可能在找</h2>'+thumbs([...related,...other].slice(0,3))
+  }
+ }).catch(()=>{})
+}
