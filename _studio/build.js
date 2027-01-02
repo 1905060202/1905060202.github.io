@@ -53,11 +53,11 @@ for(const file of fs.readdirSync('_studio/posts').filter(f=>f.endsWith('.md')).s
   posts.push({path:url,day,title,kind:category,note,date:day+'T12:00:00+08:00',tags:tags.map(makeLabel),categories:[makeLabel(category)],intro:intro||text.slice(0,70),text,slug})
 }
 const scenes={
- genes:['#424f9c','小宁在湖边仰望发光的双螺旋','从一次本能反应，聊到机器会不会有感觉。'],
- beehive:['#135377','夜里的蜂巢城和一只发光的蜜蜂','蜜蜂能理解人类为它造的蜂箱吗？'],
- story:['#a44623','小宁开着红色敞篷车穿过日落时分的海岸','相机、游戏机和客厅里的那张沙发。'],
- intelligence:['#116853','夜航观测站里，小宁正在和机器人聊天','工厂有了电，传动轴为什么还在转？'],
- clean:['#a75154','小宁在晨雾里看湖水中的倒影','镜子凑近一点，还是有一块淡淡的青。'],
+ genes:['#175364','小宁在湖边仰望发光的双螺旋','从一次本能反应，聊到机器会不会有感觉。'],
+ beehive:['#875122','夜里的蜂巢城和一只发光的蜜蜂','蜜蜂能理解人类为它造的蜂箱吗？'],
+ story:['#99412b','小宁开着红色敞篷车穿过日落时分的海岸','相机、游戏机和客厅里的那张沙发。'],
+ intelligence:['#225d52','夜航观测站里，小宁正在和机器人聊天','工厂有了电，传动轴为什么还在转？'],
+ clean:['#88494a','小宁在晨雾里看湖水中的倒影','镜子凑近一点，还是有一块淡淡的青。'],
  words:['#0b6476','海边的咖啡桌上，小宁正在拍一瓶沾着水珠的可乐'],
  relationships:['#296650','一阵雨落在湖面，两只小海豹挤在一把红伞下'],
  flame:['#315371','雪后的长椅上，小宁和朋友坐在同一盏灯旁'],
@@ -69,7 +69,7 @@ const scenes={
  faith:['#525f49','雨后的站台，小宁捧着花，远处的列车离开了'],
  choices:['#4e6240','傍晚的山路在小宁脚下分岔']
 }
-const sceneImage=(slug,mini=false)=>`/lagoon/worlds/${slug}${mini?'-mini':''}.webp`
+const sceneImage=(slug,mini=false)=>`/lagoon/paper/${slug}${mini?'-mini':''}.webp`
 const essays=new Map()
 for(const p of posts.filter(p=>p.slug&&fs.existsSync('lagoon/records/'+p.slug+'.json'))){
  const log=record(p.slug)
@@ -101,7 +101,7 @@ for(const p of posts.filter(x=>x.slug)){
 const minutes=p=>Math.max(1,Math.ceil(p.text.length/400))
 const ico=n=>`<svg class="ico ${n==="copy"?"copy-icon":n}" aria-hidden="true"><use href="/lagoon/ui.svg#${n}"></use></svg>`
 const btn=(id,n,t)=>`<button id="${id}" class="round" aria-label="${t}" title="${t}">${ico(n)}</button>`
-const pin=i=>`<i class="pin p${i}" style="background-position:${i%3*50}% ${Math.floor(i/3)*50}%" aria-hidden="true"></i>`
+const pin=i=>`<i class="pin" style="background-image:url('/lagoon/paper/badge-${i}.webp')" aria-hidden="true"></i>`
 const chart=`<section class="chart"><div class="line"><h2>写作节奏</h2><select id="year" aria-label="选择年份"><option value="">历年</option>${[...new Set(posts.map(p=>p.day.slice(0,4)))].map(y=>`<option>${y}</option>`).join('')}</select></div><div id="numbers"></div><div id="bars"></div><button id="calendar">查看写作日历 ${ico('chevron-right')}</button></section>`
 const wall=`<div class="pins">${Array.from({length:9},(_,i)=>`<button data-pin="${i}">${pin(i)}<span></span></button>`).join('')}</div>`
 
@@ -126,9 +126,11 @@ for(const p of posts){
  p.art=[i,label,color]
  if(scenes[p.slug])p.scene=true
 }
-const art=(i)=>`<i class="obj o${i%16} ${i>=16?'tech':''}" style="--ox:${i%4*100/3}%;--oy:${Math.floor(i%16/4)*100/3}%"></i>`
-const cover=p=>`<span aria-hidden="true" class="cover" data-art="${p.art[0]}" style="--paint:${p.art[2]}"><b>${esc(p.art[1])}</b>${art(p.art[0])}</span>`
-const miniCover=p=>p.scene?`<span class="cover photoThumb"><img src="${sceneImage(p.slug,true)}" loading="lazy" alt=""></span>`:cover(p)
+const art=i=>`<i class="obj" aria-hidden="true" style="background-image:url('/lagoon/paper/ink-${i}.webp')"></i>`
+const inks=['#295e64','#86522e','#955149','#1d6054','#4d6552','#965039','#315975','#295d59']
+const ink=p=>inks[p.art[0]%inks.length]
+const cover=p=>`<span aria-hidden="true" class="cover" data-art="${p.art[0]}" style="--paint:${ink(p)}"><b>${esc(p.art[1])}</b>${art(p.art[0])}</span>`
+const miniCover=p=>p.scene?`<span class="cover photoThumb" data-photo="${p.slug}"><img src="${sceneImage(p.slug,true)}" loading="lazy" alt=""></span>`:cover(p)
 const find=slug=>posts.find(p=>p.slug===slug)||posts[0]
 const picks=['genes','beehive','story','intelligence','clean'].map(find)
 const must=[...picks,find('words'),find('choices'),...posts.filter(x=>/第一篇博客|最后一门考试|象牙塔里的思考|回首与展望/.test(x.title))]
@@ -141,42 +143,68 @@ const menus=[
 ]
 const links=items=>items.map(([n,u,i])=>`<a href="${u}">${ico(i)}${n}</a>`).join('')
 const navbar=menus.map(([n,items])=>`<div class="menu"><a href="${items[0][1]}">${n}</a><div class="fly">${links(items)}</div></div>`).join('')
-const brand=`<img class="face" src="/lagoon/ning.webp" alt="">胡小宁`
-const navigation=`<header id="nav"><div class="wrap bar"><div class="brand glass">${btn('drawer','menu','站点导航')}<a href="/">${brand}</a></div><div class="center"><nav class="glass">${navbar}</nav><button class="glass pageName" title="回到顶部"></button></div><div class="glass tools">${btn('lucky','dices','随机文章')}${btn('search','search','搜索文章 (/)')}${btn('console','layout-dashboard','中控台')}<button id="toTop" aria-label="回到顶部"></button></div></div></header>`
-const strip=(active='精选')=>`<section class="strip"><div class="rail">${[['精选','/','star'],['小宁岛','/island/','compass'],['重读','/must/','flame'],['收藏','/saved/','bookmark'],['上下文记录','/contexts/','message-circle'],['全部文章','/archives/','files'],...cols.filter(n=>cats.some(c=>c.name===n)).map(n=>[n,'/categories/'+n+'/'])].map(([n,url,i])=>`<a class="${active===n?'selected':''}" href="${url}">${i?ico(i):''}${n}</a>`).join('')}</div>${btn('shift','chevrons-right','滚动分类')}<a href="/categories/">更多</a></section>`
+const brand=`<img class="face" src="/lagoon/paper/ning.webp" alt="">胡小宁`
+const navigation=`<header id="nav"><div class="wrap bar"><div class="brand glass">${btn('drawer','menu','站点导航')}<button class="compactTool" aria-label="小宁的工具箱"><img src="/lagoon/paper/ning.webp" alt=""></button><a href="/">${brand}</a></div><div class="center"><nav class="glass">${navbar}</nav><button class="glass pageName" title="回到顶部"></button></div><div class="glass tools">${btn('lucky','dices','随机文章')}${btn('search','search','搜索文章 (/)')}${btn('console','layout-dashboard','中控台')}<button id="toTop" aria-label="回到顶部"></button></div></div></header>`
+// The reading shortcuts stay on one line. All categories are available at any width.
+const shortcuts=[['精选','/'],['全部文章','/archives/'],['上下文记录','/contexts/'],['小宁岛','/island/'],['重读','/must/'],['收藏','/saved/']]
+function strip(active='精选',category=''){
+ const link=([n,url],i)=>`<a class="jump${i}${active===n?' selected':''}" href="${url}"${active===n?' aria-current="page"':''}>${n}</a>`
+ const names=[...cats].sort((a,b)=>cols.indexOf(a.name)-cols.indexOf(b.name))
+ const items=names.map(c=>`<a href="/categories/${esc(c.slug)}/"${category===c.slug?' aria-current="page"':''}>${esc(c.name)}<small>${c.ps.length}</small></a>`).join('')
+ return `<section class="strip" aria-label="文章导航"><div class="rail">${shortcuts.map(link).join('')}</div>
+ <details id="browseMenu"><summary>${ico('layers')}<span>${category?'切换分类':'全部分类'}</span><small>${cats.length}</small>${ico('chevron-right')}</summary>
+ <div class="browsePanel"><div class="shortcuts">${shortcuts.map(link).join('')}</div><div class="line"><strong>分类</strong><a href="/categories/">分类目录 ${ico('arrow-right')}</a></div><div class="categoriesGrid">${items}</div></div></details></section>`
+}
 const recent=ps=>ps.map(p=>`<a class="mini" href="${addr(p)}"><span>${esc(p.title)}</span><small>${p.day.slice(5).replace('-','/')}</small></a>`).join('')
 const heading=(i,text,url)=>`<div class="line"><h3>${ico(i)}${text}</h3>${url?`<a href="${url}">更多 ↗</a>`:''}</div>`
-const profile=`<div class="profile reactive"><a class="motto" href="/about/">虽千万人吾往矣</a><button id="portrait" aria-label="小宁的自我介绍"><span><img src="/lagoon/ning.webp" alt="小宁"><i>${ico('headphones')}</i></span><b>喜欢 GTA 6、摄影和美剧。<br><br>平时爱跟 AI 聊天，也和它一起工作。</b></button><div class="line"><a href="/about/"><strong>胡小宁</strong><small>写代码，也写脑子里的事</small></a><a class="round" aria-label="关于我" href="/about/">${ico('user')}</a><a class="round" aria-label="GitHub" href="https://github.com/1905060202">${ico('code')}</a></div></div>`
+const profile=`<div class="profile reactive"><a class="motto" href="/about/">虽千万人吾往矣</a><button id="portrait" aria-pressed="false" aria-label="小宁的自我介绍"><span><img src="/lagoon/paper/read.webp" alt="小宁"><i>${ico('headphones')}</i></span><b>喜欢 GTA 6、摄影和美剧。<br><br>平时爱跟 AI 聊天，也和它一起工作。</b></button><div class="line"><a href="/about/"><strong>胡小宁</strong><small>写代码，也写脑子里的事</small></a><a class="round" aria-label="关于我" href="/about/">${ico('user')}</a><a class="round" aria-label="GitHub" href="https://github.com/1905060202">${ico('code')}</a></div></div>`
 const cloud=tags.slice(0,12).map(t=>`<a href="/tags/${esc(t.slug)}/"># ${esc(t.name)} <small>${t.ps.length}</small></a>`).join('')
 const rss=`<a class="subscribe" href="/feed.xml">${ico('rss')}订阅博客<span class="round">${ico('arrow-right')}</span></a>`
-const side=(toc='',post=false)=>`<aside>${profile}<div class="sticky">${toc}${rss}
+const side=(toc='',post=false)=>`<aside>${post?'':profile}<div class="sticky">${toc}${post?profile:''}${rss}
 <section class="box medals">${heading('award','徽章墙','/badges/')}${wall}</section>
 <section class="box ranking">${heading('flame','值得重读','/must/')}${recent(must.slice(0,5))}</section>
 ${post?'':chart}
 <section class="box">${heading('tags','标签','/tags/')}<div class="cloud">${cloud}</div></section>
 <section class="box">${heading('chart-column','网站统计','/stats/')}<p>文章总数 <b>${posts.length}</b></p><p>归档日期 <b>${new Set(posts.map(p=>p.day)).size} 天</b></p><p>正文字符 <b>${count(total)}</b></p></section></div></aside>`
-const footer=`<footer><div class="wrap"><div class="social"><a href="/feed.xml" aria-label="RSS">${ico('rss')}</a><a href="/comments/" aria-label="留言">${ico('message-circle')}</a><a href="/" aria-label="首页"><img src="/lagoon/ning.webp" alt=""></a><a href="/stats/" aria-label="统计">${ico('chart-column')}</a><a href="https://github.com/1905060202" aria-label="GitHub">${ico('code')}</a></div><div class="columns">${menus.map(([n,items])=>`<div><b>${n}</b>${links(items)}</div>`).join('')}<div><b>旧时光</b>${years.map(y=>`<a href="/archives/${y}/">${y} 年</a>`).join('')}</div><div><b>朋友们</b>${friends.map(f=>`<a href="${esc(f.url)}">${esc(f.title)}</a>`).join('')}</div></div></div>
+const footer=`<footer><div class="wrap"><div class="social"><a href="/feed.xml" aria-label="RSS">${ico('rss')}</a><a href="/comments/" aria-label="留言">${ico('message-circle')}</a><a href="/" aria-label="首页"><img src="/lagoon/paper/ning.webp" alt=""></a><a href="/stats/" aria-label="统计">${ico('chart-column')}</a><a href="https://github.com/1905060202" aria-label="GitHub">${ico('code')}</a></div><div class="columns">${menus.map(([n,items])=>`<div><b>${n}</b>${links(items)}</div>`).join('')}<div><b>旧时光</b>${years.map(y=>`<a href="/archives/${y}/">${y} 年</a>`).join('')}</div><div><b>朋友们</b>${friends.map(f=>`<a href="${esc(f.url)}">${esc(f.title)}</a>`).join('')}</div></div></div>
 <div class="bottom"><div class="line wrap"><b>© 2021 – ${years[0]} 胡小宁</b><a href="/comments/">留言</a><a href="/feed.xml">订阅</a><button data-theme-switch>切换主题</button><a href="${gh}">源码 ↗</a></div></div></footer>`
 const urls=new Set()
-function page(url,title,html,type='inner',tone='#4361de',desc='虽千万人吾往矣',canonical=url){
+function page(url,title,html,type='inner',tone='#16635c',desc='虽千万人吾往矣',canonical=url){
  const missing=url==='404.html'
  if(!missing)urls.add(url)
- write(missing?url:url+'index.html',`<!doctype html><html lang="zh-CN" style="--tone:${tone}"><head><meta charset="utf-8"><style>@view-transition{navigation:auto}</style><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ write(missing?url:url+'index.html',`<!doctype html><html lang="zh-CN" style="--tone:${tone}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 ${missing?'<meta name="robots" content="noindex">':''}<title>${title?esc(title)+' · ':''}${site}</title><meta name="description" content="${esc(desc)}"><meta name="theme-color" content="${tone}"><link rel="canonical" href="${base}/${esc(canonical)}">
-<meta property="og:title" content="${esc(title||site)}"><meta property="og:image" content="${base}${url==='island/'?sceneImage('isle'):scenes[url.split('/')[1]]?sceneImage(url.split('/')[1]):'/lagoon/ning.webp'}"><link rel="icon" href="/lagoon/logo.svg"><link rel="alternate" type="application/rss+xml" href="/feed.xml">
+<meta property="og:title" content="${esc(title||site)}"><meta property="og:image" content="${base}${url==='island/'?sceneImage('isle'):scenes[url.split('/')[1]]?sceneImage(url.split('/')[1]):'/lagoon/paper/ning.webp'}"><link rel="icon" href="/lagoon/paper/icon.png"><link rel="alternate" type="application/rss+xml" href="/feed.xml">
 <script>try{const r=document.documentElement;r.dataset.theme=localStorage.theme||'day';for(const k of ['single','roomy','paused'])if(localStorage[k]==='true')r.classList.add(k==='paused'?'motionOff':k);const sz=['','20px','22px','15px'][Number(localStorage.size)];if(sz)r.style.setProperty('--size',sz)}catch{}</script>
-${type.includes("reading")?'<link rel="stylesheet" href="/lagoon/records/math.css">':''}<link rel="stylesheet" href="/lagoon/style.css?v=30"><script defer src="/lagoon/main.js?v=30"></script></head>
-<body class="${type}" data-title="${esc(title||site)}">${navigation}${html}${footer}${url==='island/'?'<script defer src="/lagoon/island.js?v=30"></script>':''}
-<div class="dock">${type.includes('reading')?btn('outline','list','文章目录')+btn('listen','mic','朗读正文')+btn('preferences','settings','阅读设置'):''}${btn('theme','moon','切换明暗')}<button id="radio" class="glass" title="播放或暂停小宁电台">${ico('music-2')}<span>小宁电台</span></button></div>
-<button id="helper" title="小宁的工具箱" aria-label="小宁的工具箱"><img src="/lagoon/ning.webp" alt=""></button>
+${type.includes("reading")?'<link rel="stylesheet" href="/lagoon/records/math.css">':''}<link rel="stylesheet" href="/lagoon/style.css?v=31"><link rel="stylesheet" href="/lagoon/paper.css?v=31"><script defer src="/lagoon/main.js?v=31"></script></head>
+<body class="${type}" data-title="${esc(title||site)}">${navigation}${html}${footer}${url==='island/'?'<script defer src="/lagoon/island.js?v=31"></script>':''}
+<div class="dock">${type.includes('reading')?btn('outline','list','文章目录')+btn('listen','mic','朗读正文')+btn('preferences','settings','阅读设置'):''}<button id="theme" class="round" aria-label="切换明暗" title="切换明暗">${ico('moon')}${ico('sun')}</button><button id="radio" class="glass" title="播放或暂停小宁电台">${ico('music-2')}<span>小宁电台</span></button></div>
+<button id="helper" title="小宁的工具箱" aria-label="小宁的工具箱"><img src="/lagoon/paper/ning.webp" alt=""></button>
 <dialog id="panel" aria-labelledby="panelTitle">${btn('close','x','关闭')}<section></section></dialog><output id="toast" role="status"></output></body></html>`)
 }
-const peek=p=>scenes[p.slug]?`<img class="peek" src="${sceneImage(p.slug,true)}" loading="lazy" alt="">`:''
-const card=(p,i)=>`<a class="card box reactive" href="${addr(p)}" data-path="${esc(p.path)}">${cover(p).replace('</span>',peek(p)+'</span>')}<div class="caption"><small>${p.context?'上下文记录 · '+p.context+' 轮':esc(p.kind)}　${!i?'最新　':''}<span class="unread">未读</span></small><h2>${esc(p.title)}</h2>${p.slug?`<p>${esc(scenes[p.slug]?.[2]||p.intro)}</p>`:''}<div class="line"><span>${p.tags.slice(0,2).map(t=>'# '+esc(t.name)).join('　')}</span><time>${p.day.replaceAll('-','/')}</time></div></div></a>`
+function card(p,i){
+ const type=p.context?'上下文记录 · '+p.context+' 轮':esc(p.kind)
+ const sample=p.slug?`<p>${esc(p.intro||scenes[p.slug]?.[2])}</p>`:''
+ return `<a class="card reactive" href="${addr(p)}" data-path="${esc(p.path)}">${miniCover(p)}
+ <div class="caption"><small>${type}<span class="unread">未读</span></small><h2>${esc(p.title)}</h2>${sample}
+ <div class="line"><span>${p.tags.slice(0,2).map(t=>'# '+esc(t.name)).join('　')}</span><time datetime="${p.day}">${p.day.replaceAll('-','/')}</time></div></div></a>`
+}
 const pager=`<div class="pager"></div>`
-const feature=`<section id="feature" data-scene="0" aria-label="精选文章"><div class="sky"></div><div class="water"></div>${picks.slice(1).map((p,i)=>scenes[p.slug]?`<img alt="" class="backdrop" loading="lazy" data-stage="${i+1}" src="${sceneImage(p.slug,true)}">`:'').join('')}<canvas aria-hidden="true"></canvas><div class="copy">${picks.map((p,i)=>`<a class="slide" href="${addr(p)}" ${i?'hidden':''}><div><h1>${esc(p.title)}</h1><p>${esc(scenes[p.slug]?.[2]||p.intro)}</p></div></a>`).join('')}</div><div id="island"><div class="ripples"><i></i><i></i></div><button id="seal" aria-label="逗逗小宁">${['swim','moon','read','ning','swim'].map((n,i)=>`<img draggable="false" src="/lagoon/${n}.webp" alt="" ${i?'hidden':'fetchpriority="high"'}>`).join('')}</button></div>
-<div class="featurebar">${ico('star')} 全站推荐 <div class="scenes">${picks.map((p,i)=>`<button aria-label="${esc(p.title)}" aria-pressed="${i===0}"></button>`).join('')}</div><button id="motion" class="round" aria-label="暂停动画">${ico('pause')}${ico('play')}</button>${btn('prev','chevron-left','上一张')}${btn('next','chevron-right','下一张')}</div></section>`
-page('','',`<main class="wrap home">${strip()}<div class="layout"><div>${feature}<div id="feed" class="cards">${posts.map(card).join('')}</div>${pager}</div>${side()}</div></main>`,'landing','#087c9d')
+const feature=`<section id="feature" data-scene="0" aria-label="精选文章" aria-roledescription="轮播">
+ <picture class="sky"><source media="(max-width:680px)" srcset="/lagoon/paper/coast-mini.webp"><img alt="" fetchpriority="high" src="/lagoon/paper/coast.webp"></picture>
+ ${picks.slice(1).map((p,i)=>`<img alt="" class="backdrop" fetchpriority="low" data-stage="${i+1}" src="${sceneImage(p.slug,true)}" srcset="${sceneImage(p.slug,true)} 940w, ${sceneImage(p.slug)} 2172w" sizes="(max-width:680px) 88vw, (max-width:1370px) 92vw, 1260px">`).join('')}
+ <canvas aria-hidden="true"></canvas>
+ <div class="copy">${picks.map((p,i)=>`<a class="slide" data-tone="${i?scenes[p.slug][0]:'#16635c'}" href="${addr(p)}" ${i?'hidden':''}><div>
+ <small>${ico(p.context?'message-circle':'book-open')}${p.context?'上下文记录 · '+p.context+' 轮':esc(p.kind)}</small>
+ <h1>${esc(p.title)}</h1><p>${esc(scenes[p.slug]?.[2]||p.intro)}</p>
+ <span class="readNow">${p.context?'进入对话':'阅读全文'} ${ico('arrow-right')}</span></div></a>`).join('')}</div>
+ <div id="island"><div class="ripples"><i></i><i></i></div><button id="seal" aria-label="逗逗小宁"><img draggable="false" src="/lagoon/paper/swim.webp" alt="" fetchpriority="high"></button></div>
+ <a class="landfall" href="/island/">${ico('compass')}小宁岛</a>
+ <div class="featurebar">${btn('prev','chevron-left','上一张')}<div class="scenes">${picks.map((p,i)=>`<button aria-label="${esc(p.title)}" title="${esc(p.title)}" aria-pressed="${i===0}"><i></i></button>`).join('')}</div>${btn('next','chevron-right','下一张')}
+ <button id="motion" class="round" aria-label="暂停动画">${ico('pause')}${ico('play')}</button></div>
+</section>`
+
+page('','',`<main class="wrap home">${feature}<div class="layout"><div>${strip()}<div id="feed" class="cards">${posts.map(card).join('')}</div>${pager}</div>${side()}</div></main>`,'landing','#16635c')
 
 
 const comments=`<section id="comments"><div class="line conversationHead"><h2>${ico('message-circle')} 评论 <span id="commentCount"></span></h2><button type="button" id="refresh" aria-label="刷新讨论">刷新</button></div>
@@ -206,30 +234,52 @@ for(const p of [...posts,...essays.values()]){
  const scene=scenes[p.slug]
  const picture=scene?`<img class="panorama" fetchpriority="high" src="${sceneImage(p.slug)}" alt="${scene[1]}">`:''
  const jacket=scene?`<button id="jacket" title="查看完整插画" aria-label="查看完整插画">${ico('expand')}</button>`:`<button id="jacket" title="放大封面" aria-label="放大封面">${cover(p)}</button>`
- page(p.path,p.title,`<div class="mast${scene?' scenic':''}" data-art="${p.art[0]}" data-scene-id="${scene?p.slug:''}">${picture}<div class="fog"></div><canvas class="atmosphere" aria-hidden="true"></canvas><div class="wrap mastin"><div class="mastTitle"><div class="pills"><a href="/about/">胡小宁</a>${breadcrumb(p)}</div><h1>${esc(p.title)}</h1><div class="pills meta"><a href="/archives/${p.day.slice(0,4)}/">${ico('calendar-days')}${p.day}</a><button data-read>${ico('audio-lines')}朗读</button><span>${ico('clock')}${html.trim()?minutes(p)+' 分钟':'仅标题'}</span><button id="bookmark">${ico('bookmark')}收藏</button><a href="#comments">${ico('message-circle')}评论</a></div></div>${jacket}</div></div>
+ page(p.path,p.title,`<div class="mast${scene?' scenic':''}" data-art="${p.art[0]}" data-scene-id="${scene?p.slug:''}">${picture}<canvas class="atmosphere" aria-hidden="true"></canvas><div class="wrap mastin"><div class="mastTitle"><div class="pills"><a href="/about/">胡小宁</a>${breadcrumb(p)}</div><h1>${esc(p.title)}</h1><div class="pills meta"><div class="byline"><a href="/archives/${p.day.slice(0,4)}/">${ico('calendar-days')}<time datetime="${p.day}">${p.day}</time></a><span>${ico('clock')}${html.trim()?minutes(p)+' 分钟':'仅标题'}</span></div><div class="readTools"><button data-read>${ico('audio-lines')}朗读</button><button id="bookmark">${ico('bookmark')}收藏</button><a href="#comments">${ico('message-circle')}评论</a></div></div></div>${jacket}</div></div>
 <main class="sheet"><div class="wrap layout"><div class="paper box">
-<section class="digest"><div class="line"><button id="fold">${ico('bot')} ${p.slug?'文章导读':'内容摘录'} ${ico('chevron-right')}</button><small>${p.context?'<a href="/contexts/">上下文记录 ↗</a>':'小宁伴读'}</small></div><div class="digestText">${cover(p)}<p>${esc(summary)}</p></div><form id="locate"><input type="search" aria-label="在本文查找" placeholder="输入关键词，跳到相关段落" required><button>查找 ↵</button></form><div id="matches"></div></section>
-<section class="player"><i></i>${ico('mic')}<span id="voice">浏览器朗读</span><button id="speed">1×</button><button data-read class="action">${ico('play')}播放</button><button id="stop" hidden>停止</button></section>
+<div class="preface"><section class="digest"><div class="line"><button id="fold" aria-expanded="true" aria-controls="digestText locate matches">${ico('book-open')} ${p.slug?'文章导读':'内容摘录'} ${ico('chevron-right')}</button><small>${p.context?'<a href="/contexts/">上下文记录 ↗</a>':'小宁伴读'}</small></div><div class="digestText" id="digestText"><p>${esc(summary)}</p></div><form id="locate"><input type="search" aria-label="在本文查找" placeholder="在本文查找" required><button>查找 ↵</button></form><div id="matches"></div></section>
+<section class="player" aria-label="朗读控制"><i></i>${ico('mic')}<span id="voice">浏览器朗读</span><button id="speed" aria-label="切换朗读速度">1×</button><button data-read class="action">${ico('play')}播放</button><button id="stop" hidden>停止</button></section></div>
 ${access}${p.note?`<p class="note">${esc(p.note)}</p>`:''}<article id="article-container">${html}</article>
 <div class="signature"><a href="/about/">${brand}</a><strong>${esc(p.title)}</strong><small>${p.day} 发布于胡小宁的博客</small>${breadcrumb(p)}<div class="actions">${btn('size','book-open','阅读设置')}${btn('copy','copy','复制链接')}${btn('share','share-2','分享文章')}${btn('focus','expand','切换专注阅读')}<button id="savePicture">存明信片</button><a class="toIsland" href="/island/#${islandStop(p)}">${ico('compass')}小宁岛</a></div></div>
-<div id="further">${[prev,next].map((q,n)=>`<a href="${addr(q)}">${miniCover(q)}<div><small>${n?'下一篇 →':'← 上一篇'}</small><b>${esc(q.title)}</b></div></a>`).join('')}</div><h2>${ico('book-marked')} 延伸阅读</h2><div class="thumbs">${related.map(q=>`<a href="${addr(q)}">${miniCover(q)}<b>${esc(q.title)}</b></a>`).join('')}</div>${comments}</div>${side(toc,true)}</div></main>`,p.context?'reading transcript':'reading',scene?.[0]||p.art[2],summary)
+<div id="further">${[prev,next].map((q,n)=>`<a href="${addr(q)}">${miniCover(q)}<div><small>${n?'下一篇 →':'← 上一篇'}</small><b>${esc(q.title)}</b></div></a>`).join('')}</div><h2>${ico('book-marked')} 延伸阅读</h2><div class="thumbs">${related.map(q=>`<a href="${addr(q)}">${miniCover(q)}<b>${esc(q.title)}</b></a>`).join('')}</div>${comments}</div>${side(toc,true)}</div></main>`,p.context?'reading transcript':'reading',scene?.[0]||ink(p),summary)
 }
 mapPage({page,ico,btn,posts,esc})
 const chapterBanner=(name,scene,place)=>`<section class="topicSign reactive"><img src="${sceneImage(scene)}" alt="" fetchpriority="high"><div><a href="/island/#${place}">${ico('compass')} 小宁岛 ↗</a><h1>${esc(name)}</h1></div></section>`
 const titleBlock=name=>`<h1 class="big">${esc(name)}</h1>`
 function archive(url,name,ps,extra='',canonical=url){
- const main=url==='archives/',head=main?'站内全部文章。':name
- const canFilter=ps.length>8
- const controls=canFilter?`<div class="shelfTools"><input id="shelfQuery" type="search" maxlength="80" placeholder="标题、分类或标签" aria-label="筛选文章" enterkeyhint="search"><select id="shelfOrder" aria-label="文章顺序"><option value="desc">最新在前</option><option value="asc">最早在前</option></select><small id="shelfCount" role="status">${ps.length} 篇</small></div><div id="noTitles" class="noIndexHits" hidden>没有找到这篇文章。<button>清除筛选</button></div>`:''
- const index=p=>canFilter?' data-search="'+esc([p.title,p.kind,p.day,...p.tags.map(t=>t.name)].join(' ').toLowerCase())+'"':''
+ const [group,key]=url.split('/')
+ const legacy=url.includes('page/')
+ const global=group==='archives'&&!legacy
+ const currentYear=global?(name.match(/^\d{4}/)?.[0]||''):''
  const hero=({'topics/campus/':['campus','clock'],'topics/mind/':['intelligence','sky'],'topics/life/':['story','cafe']})[url]
- page(url,name,`<main class="wrap">${hero?chapterBanner(head,...hero):titleBlock(head)}${strip(main?'全部文章':name)}<div class="layout"><div><div class="box library"><div class="years"><a href="/archives/" class="${main?'active':''}">全部</a>${years.map(y=>`<a href="/archives/${y}/" class="${name===y?'active':''}">${y}</a>`).join('')}${canFilter?'':`<small>${ps.length} 篇</small>`}</div>${controls}<div id="archive" data-order="desc">${ps.map(p=>`<a class="entry"${index(p)} href="${addr(p)}">${cover(p)}<div><strong>${esc(p.title)}</strong><small>${esc(p.kind)}　/　${p.day}</small></div>${ico('chevron-right')}</a>`).join('')}</div></div>${pager}</div>${side()}</div></main>`,'inner',ps[0]?.art[2],undefined,canonical)
+ const scope=legacy?'旧站本页':({categories:'分类',tags:'标签',topics:'专栏',must:'选集',archives:'全站'})[group]
+ const head=global?(currentYear?name.replace('-',' 年 ') + (name.includes('-')?' 月归档':' 年归档'):'文章归档'):name
+ const title=hero?chapterBanner(head,...hero):`<h1 class="big shelfTitle"><span>${scope}</span>${esc(head)}</h1>`
+ const byYear=global?posts:ps
+ const options=['',...years].map(y=>{
+  const num=byYear.filter(p=>p.day.startsWith(y)).length
+  const text=y||'全部年份',active=y===currentYear
+  const inner=`${text}<span>${num}</span>`
+  const label=esc(`${global?'全站':name} · ${text} · ${num} 篇`)
+  return global?`<a href="/archives/${y?y+'/':''}" aria-label="${label}"${active?` class="active" aria-current="${name.includes('-')?'date':'page'}"`:''}>${inner}</a>`:
+   `<button type="button" data-year="${y}" aria-controls="archive" aria-label="${label}" aria-pressed="${active}">${inner}</button>`
+ }).join('')
+ const whole=global?'':`<a id="globalArchive" href="/archives/">全站归档 ${ico('arrow-right')}</a>`
+ const range=global?'全站':name
+ const controls=`<div class="yearRow"><div class="years" role="group" aria-label="${esc(range)} · 按年份浏览">${options}</div>${hero?whole:''}</div>
+  <div class="shelfTools"><label class="shelfInput">${ico('search')}<input id="shelfQuery" type="search" maxlength="80" placeholder="标题、分类或标签" aria-label="在${esc(head)}中筛选文章" enterkeyhint="search"></label><select id="shelfOrder" aria-label="文章顺序"><option value="desc">最新在前</option><option value="asc">最早在前</option></select><small id="shelfCount" role="status">${ps.length} 篇</small></div>
+  <div id="noTitles" class="noIndexHits" hidden><img src="/lagoon/paper/ink-6.webp" width="68" height="68" alt=""><p></p><button id="clearWords">清除关键词</button><button id="clearYear" hidden>查看全部年份</button></div>`
+ const entry=p=>{
+  const search=[p.title,p.kind,p.day,...p.tags.map(t=>t.name)].join(' ').toLowerCase()
+  return `<a class="entry" data-search="${esc(search)}" data-year="${p.day.slice(0,4)}" href="${addr(p)}">${miniCover(p)}<div><strong>${esc(p.title)}</strong><small>${esc(p.kind)}　/　<time datetime="${p.day}">${p.day}</time></small></div>${ico('chevron-right')}</a>`
+ }
+ const active=global?'全部文章':group==='must'?'重读':''
+ page(url,name,`<main class="wrap shelf">${hero?title:`<div class="shelfHead">${title}${whole}</div>`}<div class="layout"><div>${strip(active,group==='categories'?key:'')}<section class="box library" aria-label="${esc(head)}">${controls}<div id="archive" data-scope="${esc(range)}" data-order="desc">${ps.map(entry).join('')}</div></section>${pager}</div>${side()}</div></main>`,'inner','#17635d',undefined,canonical)
 }
 archive('archives/','文章归档',posts)
 archive('must/','重读',must)
 const journals=posts.filter(p=>p.context)
-page('contexts/','上下文记录',`<main class="wrap journals">${titleBlock('上下文记录')}${strip('上下文记录')}
-<div class="layout"><div>${journals.map(p=>`<section class="journal box"><a href="${addr(p)}" class="vignette reactive">${scenes[p.slug]?`<img src="${sceneImage(p.slug,true)}" alt="">`:cover(p)}<div><small>${p.day}　·　${p.context} 轮</small><h2>${esc(p.title)}</h2></div></a><div class="journalBody"><p>${esc(p.intro)}</p><div class="jumpList">${p.turns.map((t,i)=>`<a href="${addr(p)}#turn-${i+1}"><span>${String(i+1).padStart(2,'0')}</span>　${esc(t)}</a>`).join('')}</div><div class="line">${p.hasEssay?`<a href="/essays/${p.slug}/">读随笔 ↗</a>`:''}<a class="contextStart" href="${addr(p)}">进入对话 ${ico('chevron-right')}</a></div></div></section>`).join('')}</div>${side()}</div></main>`,'inner','#385e90')
+page('contexts/','上下文记录',`<main class="wrap journals">${titleBlock('上下文记录')}
+<div class="layout"><div>${strip('上下文记录')}${journals.map(p=>`<section class="journal box"><a href="${addr(p)}" class="vignette reactive">${scenes[p.slug]?`<img src="${sceneImage(p.slug,true)}" alt="">`:cover(p)}<div><small>${p.day}　·　${p.context} 轮</small><h2>${esc(p.title)}</h2></div></a><div class="journalBody"><p>${esc(p.intro)}</p><div class="jumpList">${p.turns.map((t,i)=>`<a href="${addr(p)}#turn-${i+1}"><span>${String(i+1).padStart(2,'0')}</span>　${esc(t)}</a>`).join('')}</div><div class="line">${p.hasEssay?`<a href="/essays/${p.slug}/">读随笔 ↗</a>`:''}<a class="contextStart" href="${addr(p)}">进入对话 ${ico('chevron-right')}</a></div></div></section>`).join('')}</div>${side()}</div></main>`,'inner','#295e64')
 archive('topics/mind/','意识与智能',posts.filter(p=>/意识|感知|智能|生命|神经网络|学习方法/.test(p.title)))
 archive('topics/life/','生活随笔',posts.filter(p=>['闲言碎语','生活','思考'].includes(p.kind)))
 archive('topics/campus/','大学笔记',posts.filter(p=>!p.slug))
@@ -242,24 +292,43 @@ for(const [part,groups,name] of [['tags',tags,'标签'],['categories',cats,'分�
   const matching=t.ps.map((p,j)=>recent([p]).replace('class="mini"',(j>=(isTag?3:10)?'hidden ':'')+'class="mini"')).join('')
   return `<section class="box cluster reactive" data-date="${t.ps[0].day}"><a href="/${esc(url)}">${ico(isTag?'tags':'layers')}<b>${esc(t.name)}</b>${t.ps.length}</a><div>${matching}</div></section>`
  }).join('')
- page(part+'/',name,`<main class="wrap">${titleBlock('按'+groups.length+'个'+name+'浏览文章。')}<div class="actions sub"><a href="/tags/">${ico('tags')} ${tags.length}</a><a href="/archives/">${ico('files')} ${posts.length}</a><a href="/categories/">${ico('layers')} ${cats.length}</a></div><div class="fieldTools"><input type="search" id="fieldQuery" maxlength="80" placeholder="搜索${name}或文章标题" aria-label="搜索${name}或文章标题" enterkeyhint="search"><select id="fieldOrder" aria-label="${name}顺序"><option value="count">按篇数</option><option value="new">最近更新</option><option value="name">按名称</option></select><small id="fieldCount" role="status"></small></div><div class="noIndexHits" id="noFields" hidden>没有找到相符的${name}。<button>清除筛选</button></div><div class="clusters ${part}">${content}</div></main>`)
+ page(part+'/',name,`<main class="wrap">${titleBlock(isTag?'标签索引':'分类目录')}<div class="actions sub"><a href="/categories/"${isTag?'':' aria-current="page"'}>${ico('layers')} 分类 ${cats.length}</a><a href="/tags/"${isTag?' aria-current="page"':''}>${ico('tags')} 标签 ${tags.length}</a><a href="/archives/">${ico('files')} 文章 ${posts.length}</a></div><div class="fieldTools"><input type="search" id="fieldQuery" maxlength="80" placeholder="搜索${name}或文章标题" aria-label="搜索${name}或文章标题" enterkeyhint="search"><select id="fieldOrder" aria-label="${name}顺序"><option value="count">按篇数</option><option value="new">最近更新</option><option value="name">按名称</option></select><small id="fieldCount" role="status"></small></div><div class="noIndexHits" id="noFields" hidden>没有找到相符的${name}。<button>清除筛选</button></div><div class="clusters ${part}">${content}</div></main>`)
 }
-page('about/','关于我',`<main class="wrap">${titleBlock('关于胡小宁')}<div class="bento">
-<div class="box intro reactive"><p>你好，很高兴你来了</p><h2>我是胡小宁</h2><p>大学时写代码笔记，最近也在这里存我跟 AI 的对话。</p><img src="/lagoon/ning.webp" alt="小宁"></div>
-<div class="box reactive"><small>最近在想</small><h2>如果机器有感受<br>它能<em id="rotate">尝到酸味吗？</em></h2><a href="${posts.some(x=>x.slug==='genes')?'/notes/genes/':'/contexts/'}">读完整对话 ↗</a></div>
-<div class="pastimes">${[['最喜欢的游戏','GTA 6','story'],['最喜欢做的事','跟 AI 聊天，一起工作','genes'],['带上相机','摄影','words'],['窝在沙发里','看美剧','drama']].map(([small,title,slug],i)=>`<a class="moment reactive" href="${addr(find(slug))}" style="--pos:${i%2*100}% ${Math.floor(i/2)*100}%"><i></i><div><small>${small}</small><h2>${title}</h2></div><span>读相关文章 ↗</span></a>`).join('')}</div>
-<details class="taste box reactive"><summary>更私人的偏好<span>展开</span></summary><div><img src="/lagoon/portrait.webp" alt="泳池旁，穿珊瑚色衬衫和青绿色短裤的丰满成年女性" loading="lazy"><div><small>我的性偏好</small><h2>肉腿和 BBW</h2><p>我喜欢身材丰满的女性，尤其喜欢看肉肉的大腿。</p></div></div></details>
-<div class="box skills reactive"><small>大学时期</small><h2>折腾过的技术</h2><div class="tape">${[0,1].map(n=>`<div>${[0,1].map(()=>[7,9,12,10,8,3,0].map((i,j)=>`<a href="/topics/campus/" style="background:${palettes[i]}">${art(i)}${['Web','SQL','Linux','Java','算法','数据','AI'][j]}</a>`).join('')).join('')}</div>`).join('')}</div></div>
-<div class="box life reactive"><small>时间线</small><h2>博客里的几年</h2>${[...years].reverse().map(y=>`<a href="/archives/${y}/"><b>${y}</b>${y==='2021'?'Notepad++ 里敲下第一篇博客':y==='2022'?'实习、面试和大学的最后一门考试':'重拾写作'}<i></i></a>`).join('')}</div>
-<a class="box hobby reactive" href="${addr(find('story'))}"><small>相机、手柄和沙发</small><h2>我喜欢的其实是叙事本身</h2>${art(4)}</a>
-<a class="box hobby space reactive" href="${addr(find('beehive'))}"><small>思考</small><h2>硅基生命会有什么感觉？</h2><img src="/lagoon/moon.webp" alt=""></a>
-<a class="box reactive" href="/stats/"><small>网站统计</small><h2>${posts.length} 篇文章 ↗</h2>${count(total)} 个正文字符</a><a class="box reactive" href="/badges/"><small>我的收藏柜</small><h2>徽章墙 ↗</h2><div class="tiny">${pin(0)}${pin(1)}${pin(2)}</div></a></div></main>`,'inner','#0b83a3')
-page('link/','友链',`<main class="wrap">${titleBlock('天涯若比邻。')}<div class="actions sub"><a href="${gh}/issues/new?title=友链申请">申请友链 ↗</a><button id="visit">${ico('dices')}随机访问</button><input type="search" placeholder="搜索友链" aria-label="搜索友链" id="friend"></div><h2>大学时收藏的博客</h2><div class="friends">${friends.map((f,i)=>`<a href="${esc(f.url)}" class="box reactive" target="_blank" rel="noopener">${cover({art:[[15,11,8,7][i],'',palettes[[15,11,8,7][i]]]})}<div><b>${esc(f.title)}</b><small>${esc(f.desc)}</small></div></a>`).join('')}</div><p id="noFriend" hidden>没有匹配的友链</p></main>`)
-page('saved/','我的收藏',`<main class="wrap">${titleBlock('我的收藏。')}<p>只保存在这台设备的浏览器里。</p><div id="savedList" class="thumbs"></div></main>`)
+const interests=[
+ ['最喜欢的游戏','GTA 6','story','story',72],
+ ['最喜欢做的事','跟 AI 聊天，一起工作','genes','intelligence',77],
+ ['带上相机','摄影','words','words',87],
+ ['窝在沙发里','看美剧','drama','drama',81]
+]
+const skills=[['Web','web',7],['SQL','MySQL',9],['Linux','Linux',12],['Java','Java',10],['算法','算法',6],['数据','数据分析',3],['AI','人工智能',0]]
+function skill([label,name,i]){
+ const t=tags.find(t=>t.name===name)
+ return `<a href="${t?'/tags/'+esc(t.slug)+'/':'/topics/campus/'}">${art(i)}${label}</a>`
+}
+page('about/','关于我',`<main class="wrap bioPage"><div class="bento">
+<section class="intro">
+ <button id="album" title="打开小宁的相册" aria-label="打开小宁的相册"><img src="/lagoon/paper/camera.webp" alt=""><span>${ico('camera')} 看相册</span></button>
+ <div><p>你好，很高兴你来了</p><h1>我是胡小宁</h1><p>大学时写代码笔记，最近也在这里存我跟 AI 的对话。</p></div>
+</section>
+<section class="question">
+ <div class="line"><small>最近在想</small><button id="nextThought" aria-label="换一个问题" title="换一个问题">换一个 ${ico('arrow-right')}</button></div>
+ <h2 aria-live="polite">如果机器有感受<br>它能<em id="rotate">尝到酸味吗？</em></h2>
+ <a href="${posts.some(x=>x.slug==='genes')?'/notes/genes/':'/contexts/'}">读完整对话 ↗</a>
+</section>
+<div class="pastimes">${interests.map(([small,title,slug,image,x])=>`<a class="moment reactive" href="${addr(find(slug))}" aria-label="${title} · 读相关文章" style="--pos:${x}%"><div class="frame"><img src="${sceneImage(image,true)}" data-full="${sceneImage(image)}" alt="${esc(scenes[image][1])}"></div><div class="line"><small>${small}</small>${ico('arrow-right')}</div><h2>${title}</h2></a>`).join('')}</div>
+<details class="taste"><summary>更私人的偏好<span>展开</span></summary><div><img src="/lagoon/paper/pool.webp" width="1050" height="700" alt="泳池旁，穿珊瑚色衬衫和青绿色短裤的丰满成年女性" loading="lazy"><div><small>我的性偏好</small><h2>肉腿和 BBW</h2><p>我喜欢身材丰满的女性，尤其喜欢看肉肉的大腿。</p></div></div></details>
+<section class="skills"><small>大学时期</small><div class="line"><h2>折腾过的技术</h2><a href="/topics/campus/">大学笔记 ↗</a></div><div class="tape">${skills.map(skill).join('')}</div></section>
+<section class="life"><small>时间线</small><h2>博客里的几年</h2>${[...years].reverse().map(y=>`<a href="/archives/${y}/"><b>${y}</b><span>${y==='2021'?'Notepad++ 里敲下第一篇博客':y==='2022'?'实习、面试和大学的最后一门考试':'重拾写作'}</span><small>${posts.filter(p=>p.day.startsWith(y)).length} 篇</small>${ico('chevron-right')}</a>`).join('')}</section>
+<a class="hobby" href="${addr(find('story'))}"><small>相机、手柄和沙发</small><h2>我喜欢的其实是叙事本身</h2>${art(4)}</a>
+<a class="hobby space" href="${addr(find('beehive'))}"><small>思考</small><h2>硅基生命会有什么感觉？</h2><img src="/lagoon/paper/read.webp" alt=""></a>
+<a class="hobby" href="/stats/"><small>网站统计</small><h2>${posts.length} 篇文章 ↗</h2>${count(total)} 个正文字符${art(8)}</a>
+<a class="hobby" href="/badges/"><small>我的收藏柜</small><h2>徽章墙 ↗</h2><div class="tiny">${pin(0)}${pin(1)}${pin(2)}</div></a></div></main>`,'inner','#236760')
+page('link/','友链',`<main class="wrap">${titleBlock('友链')}<div class="actions sub"><a href="${gh}/issues/new?title=友链申请">申请友链 ↗</a><button id="visit">${ico('dices')}随机访问</button><input type="search" placeholder="搜索友链" aria-label="搜索友链" id="friend"></div><h2>大学时收藏的博客</h2><div class="friends">${friends.map((f,i)=>`<a href="${esc(f.url)}" class="box reactive" target="_blank" rel="noopener">${cover({art:[[15,11,8,7][i],'',palettes[[15,11,8,7][i]]]})}<div><b>${esc(f.title)}</b><small>${esc(f.desc)}</small></div></a>`).join('')}</div><p id="noFriend" hidden>没有匹配的友链</p></main>`)
+page('saved/','我的收藏',`<main class="wrap">${titleBlock('我的收藏')}<p>只保存在这台设备的浏览器里。</p><div id="savedList" class="thumbs"></div></main>`)
 page('comments/','留言板',`<main class="wrap">${chapterBanner('给胡小宁留言','lighthouse','light')}<div class="layout"><div class="box paper">${comments}</div>${side()}</div></main>`)
 page('404.html','没找到这个页面',`<main class="wrap stranded">
  <section class="beacon">
-  <img id="beaconScene" src="/lagoon/worlds/lighthouse.webp" fetchpriority="high" alt="灯塔旁的小宁抱着一只漂流瓶">
+  <img id="beaconScene" src="/lagoon/paper/lighthouse.webp" fetchpriority="high" alt="灯塔旁的小宁抱着一只漂流瓶">
   <div class="beam" aria-hidden="true"><i></i></div>
   <div class="lostText"><a href="/island/#light">${ico('compass')} 小宁岛　/　灯塔</a><h1>没找到这个页面</h1><p>404　·　可以搜一下标题，或从岛上重新出发。</p>
   <div><button id="lookUp">${ico('search')} 找文章</button><a href="/">回首页 ${ico('arrow-right')}</a></div></div>
@@ -267,8 +336,8 @@ page('404.html','没找到这个页面',`<main class="wrap stranded">
  <div id="suggestions"><h2>从这里接着读</h2><div class="thumbs">${picks.slice(0,3).map(p=>`<a href="${addr(p)}">${miniCover(p)}<b>${esc(p.title)}</b></a>`).join('')}</div></div>
  </main>`,'inner','#18516b')
 const recap=`<section class="recap box"><h2>如果每天读一篇</h2><p id="finish"></p><a id="pick" href="/archives/">抽一篇开始 →</a></section>`
-page('badges/','徽章墙',`<main class="wrap">${titleBlock('每一枚徽章都有出处。')}<div class="layout"><div><div class="awards box">${wall}</div>${recap}</div><aside>${profile}${chart}</aside></div></main>`,'inner','#af562b')
-page('stats/','数据统计',`<main class="wrap">${titleBlock('博客里的写作记录。')}<div class="numbers">${[['files','文章总数',posts.length],['pencil','正文字符',count(total)],['layers','分类',cats.length],['tags','标签',tags.length],['calendar-days','归档日期',new Set(posts.map(p=>p.day)).size+' 天'],['book-open','最长一篇',count(Math.max(...posts.map(p=>p.text.length)))+' 字符']].map(([i,t,v])=>`<div class="box reactive"><small>${ico(i)}${t}</small><strong>${v}</strong></div>`).join('')}</div><section class="box months">${heading('chart-column','每月收录')}<div class="years">${years.map(y=>`<button>${y}</button>`).join('')}</div><div id="plot"></div></section><div class="statrow">${chart}<div class="box dist"><h2>分类分布</h2>${cats.map(c=>`<a href="/categories/${esc(c.slug)}/">${esc(c.name)}<i style="width:${c.ps.length/cats[0].ps.length*55}%"></i>${c.ps.length}</a>`).join('')}</div></div>${recap}</main>`)
+page('badges/','徽章墙',`<main class="wrap">${titleBlock('徽章墙')}<div class="layout"><div><div class="awards box">${wall}</div>${recap}</div><aside>${profile}${chart}</aside></div></main>`,'inner','#904825')
+page('stats/','数据统计',`<main class="wrap">${titleBlock('写作记录')}<div class="numbers">${[['files','文章总数',posts.length],['pencil','正文字符',count(total)],['layers','分类',cats.length],['tags','标签',tags.length],['calendar-days','归档日期',new Set(posts.map(p=>p.day)).size+' 天'],['book-open','最长一篇',count(Math.max(...posts.map(p=>p.text.length)))+' 字符']].map(([i,t,v])=>`<div class="box reactive"><small>${ico(i)}${t}</small><strong>${v}</strong></div>`).join('')}</div><section class="box months"><div class="line">${heading('chart-column','每月收录')}<div class="years" role="group" aria-label="按年份查看每月收录">${years.map(y=>`<button>${y}</button>`).join('')}</div></div><div id="plot" aria-live="polite"></div></section><div class="statrow">${chart}<div class="box dist"><h2>分类分布</h2>${cats.map(c=>`<a href="/categories/${esc(c.slug)}/"><span>${esc(c.name)}</span><i style="width:${c.ps.length/cats[0].ps.length*100}%"></i><span>${c.ps.length}</span></a>`).join('')}</div></div>${recap}</main>`)
 write('feed.xml',`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${site}</title><link>${base}/</link><description>胡小宁的文章</description>${posts.slice(0,25).map(p=>`<item><title>${esc(p.title)}</title><link>${base}/${esc(encodeURI(p.path))}</link><guid>${base}/${esc(encodeURI(p.path))}</guid><pubDate>${new Date(p.date).toUTCString()}</pubDate><description>${esc(p.intro)}</description></item>`).join('')}</channel></rss>`)
 
 for(const n of [4,7]){

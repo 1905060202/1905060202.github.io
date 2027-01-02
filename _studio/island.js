@@ -27,7 +27,7 @@ export function mapPage({page,ico,btn,posts,esc}){
  const flags=stops.map(([id,name,x,y],i)=>`<button class="flag" data-place="${id}" style="--longitude:${x}%;--latitude:${y}%" aria-pressed="${i===0}" aria-controls="story-${id}"><span>${name}</span><i></i></button>`).join('')
  const cards=stops.map(([id,name,x,y,pic,line,headline,path,paths],i)=>{
   const href=exists(path)?path:'/archives/'
-  return `<section id="story-${id}" class="spotStory" ${i?'hidden':''}><a class="spotHero" href="${href}"><img src="/lagoon/worlds/${pic}-mini.webp" alt=""><span>${ico('arrow-right')}</span></a>
+  return `<section id="story-${id}" class="spotStory" ${i?'hidden':''}><a class="spotHero" href="${href}" aria-label="${esc(name)} · ${esc(headline)}"><img src="/lagoon/paper/${pic}-mini.webp" alt=""><span>${ico('arrow-right')}</span></a>
    <div class="spotText"><h2>${name}</h2><p>${esc(line)}</p>
    <a class="goThere" href="${href}">${esc(exists(path)?headline:'查看文章归档')} ${ico('arrow-right')}</a>
    <div class="readAlso">${paths.filter(([,url])=>exists(url)).map(([text,url])=>`<a href="${url}">${esc(text)}${ico('chevron-right')}</a>`).join('')}</div></div>
@@ -36,12 +36,12 @@ export function mapPage({page,ico,btn,posts,esc}){
  page('island/','小宁岛',`<main class="wrap mapPage">
   <div class="line mapTools"><h1>小宁岛</h1><span id="footprints"></span><button id="flipLight">${ico('moon')}<span>看夜景</span></button><button id="zoomMap" aria-pressed="false">${ico('expand')}<span>放大地图</span></button></div>
   <div class="atlas">
-   <div id="coast"><div class="isleTerrain"><img class="dayIsland" alt="海岛中央有一座湖，山上的观测站和蜂巢城隔湖相望，沿着海岸能走到校园、咖啡馆和灯塔。" src="/lagoon/worlds/isle.webp" fetchpriority="high" width="1586" height="992" draggable="false"><img class="nightIsland" src="/lagoon/worlds/isle-night.webp" alt="" width="1585" height="992" draggable="false"><canvas aria-hidden="true"></canvas><svg viewBox="0 0 1000 625" aria-hidden="true" preserveAspectRatio="none"><path class="way" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-dasharray="3,10"></path></svg><img class="walker" src="/lagoon/ning.webp" alt="">${flags}</div></div>
+   <div id="coast"><div class="isleTerrain"><img class="dayIsland" alt="海岛中央有一座湖，山上的观测站和蜂巢城隔湖相望，沿着海岸能走到校园、咖啡馆和灯塔。" src="/lagoon/paper/isle.webp" srcset="/lagoon/paper/isle-mini.webp 900w, /lagoon/paper/isle.webp 1585w" sizes="(max-width:900px) 100vw, 965px" fetchpriority="high" width="1586" height="992" draggable="false"><img class="nightIsland" src="/lagoon/paper/isle-night.webp" srcset="/lagoon/paper/isle-night-mini.webp 900w, /lagoon/paper/isle-night.webp 1585w" sizes="(max-width:900px) 100vw, 965px" alt="" width="1585" height="992" draggable="false"><canvas aria-hidden="true"></canvas><svg viewBox="0 0 1000 625" aria-hidden="true" preserveAspectRatio="none"><path class="way" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-dasharray="3,10"></path></svg><img class="walker" src="/lagoon/paper/ning.webp" alt="">${flags}</div></div>
    <aside class="box logbook"><div id="spot" aria-live="polite">${cards}</div>
     <div class="line stepper">${btn('prevStop','chevron-left','上一个地点')}<div class="stopDots">${stops.map(([,name],i)=>`<button aria-label="${name}" aria-pressed="${i===0}"></button>`).join('')}</div>${btn('nextStop','chevron-right','下一个地点')}</div>
    </aside>
   </div>
   <div class="line mapFoot"><span>${ico('compass')} 点地名看文章，左右键换个地方。</span><button id="copyStop">${ico('copy')} 复制这个地点的链接</button></div>
   <noscript><p><a href="/archives/">打开全部文章</a>　<a href="/comments/">去留言</a></p></noscript>
- </main>`,'inner expedition','#087b83','小宁岛上有六个地方。去回声湖读我和 AI 的对话，走到钟楼翻旧笔记，在灯塔旁留言。')
+ </main>`,'inner expedition','#126660','小宁岛上有六个地方。去回声湖读我和 AI 的对话，走到钟楼翻旧笔记，在灯塔旁留言。')
 }

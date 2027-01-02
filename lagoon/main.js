@@ -1,9 +1,13 @@
 const $=(sel,el=document)=>el.querySelector(sel),all=(sel,el=document)=>[...el.querySelectorAll(sel)]
 const root=document.documentElement, reduced=matchMedia('(prefers-reduced-motion:reduce)')
+// Read the preference at the change event, never inside requestAnimationFrame.
+// Chromium can consume a pending MediaQueryList change if .matches is read by a frame first.
+let reduceMotion=reduced.matches
+reduced.addEventListener('change',event=>{reduceMotion=event.matches})
 const pref=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
 const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const motion=(el,frames,duration=420)=>{if(!reduced.matches&&!root.classList.contains('motionOff')&&!el.closest('.still'))el.animate(frames,{duration,easing:'cubic-bezier(.2,.82,.26,1)'})}
+const motion=(el,frames,duration=420)=>{if(!quietMotion()&&!el.closest('.still'))el.animate(frames,{duration,easing:'cubic-bezier(.2,.82,.26,1)'})}
 const panel=$('#panel'),body=$('section',panel)
 function show(html,cls=''){
  panel.className=cls
@@ -13,18 +17,28 @@ function show(html,cls=''){
 }
 $('#close').onclick=()=>panel.close()
 panel.onclick=e=>{if(e.target===panel||panel.className==='lightbox')panel.close()}
+const themeButton=$('#theme')
+const quietMotion=()=>reduceMotion||root.classList.contains('motionOff')
 let lightEffect
+function syncThemeButton(){
+ const text=root.dataset.theme==='night'?'切换到浅色':'切换到深色'
+ themeButton.title=text
+ themeButton.setAttribute('aria-label',text)
+}
 function switchLight(e){
  const change=()=>{
   const value=root.dataset.theme==='night'?'day':'night'
   root.dataset.theme=value
+  syncThemeButton()
   try{localStorage.theme=value}catch{}
  }
- if(!document.startViewTransition||panel.open||reduced.matches||root.classList.contains('motionOff')||$('#coast')){
-  change();return
- }
  if(lightEffect){lightEffect.skipTransition();change();return}
- const x=e?.clientX||innerWidth*.5,y=e?.clientY||innerHeight*.4
+ if(!document.startViewTransition||panel.open||quietMotion()||$('#coast')){
+  change()
+  return
+ }
+ const box=themeButton.getBoundingClientRect()
+ const x=e?.clientX||box.left+box.width/2||innerWidth*.5,y=e?.clientY||box.top+box.height/2||innerHeight*.4
  root.style.setProperty('--origin-x',x+'px')
  root.style.setProperty('--origin-y',y+'px')
  root.classList.add('switchLight')
@@ -34,8 +48,30 @@ function switchLight(e){
  effect.ready.catch(()=>{})
  effect.finished.then(done,done)
 }
-const themeButton=$('#theme')
+function updateMotion(){
+ const section=$('[data-group="move"]',body)
+ if(section)section.hidden=reduceMotion
+ if(!quietMotion())return
+ lightEffect?.skipTransition()
+ for(const animation of document.getAnimations()){
+  if(animation.effect?.target?.ownerDocument===document)animation.cancel()
+ }
+ for(const key of ['--tx','--ty'])$('#feature')?.style.removeProperty(key)
+}
+reduced.addEventListener('change',updateMotion)
+addEventListener('motionchange',updateMotion)
 themeButton.onclick=switchLight
+syncThemeButton()
+// A cached article or list may return with an older theme or motion preference.
+addEventListener('pageshow',e=>{
+ if(!e.persisted)return
+ reduceMotion=reduced.matches
+ try{root.dataset.theme=localStorage.theme||'day'}catch{}
+ syncThemeButton()
+ root.classList.toggle('motionOff',pref('paused',false))
+ dispatchEvent(new Event('motionchange'))
+})
+
 // Chrome can route a second tap to the captured root while the theme is changing.
 let secondTap
 function overLight(event){
@@ -69,13 +105,22 @@ if(feature){
  let plume=[-500,-500,0],aim=[-500,-500,0],ripples=[],lastRipple=-1
  feature.addEventListener('pointermove',e=>{
   const b=feature.getBoundingClientRect()
+  if(!playing||reduceMotion)return
   aim=[e.clientX-b.left,e.clientY-b.top,1]
-  if(!scene&&aim[1]>h*.71&&t-lastRipple>.14){ripples.push([t,...aim]);lastRipple=t}
+  if(!scene&&aim[1]>h*.54&&t-lastRipple>.14){ripples.push([t,...aim]);lastRipple=t}
  },{passive:true})
  feature.addEventListener('pointerleave',()=>aim[2]=0)
- let scene=0,t=0,playing=!pref('paused',reduced.matches),visible=true,frame,last,points=[]
+ let scene=0,t=0,elapsed=0,playing=!pref('paused',false),visible=true,frame,last,points=[]
  const seal=$('#seal'),controls=all('.scenes button'),cv=$('canvas'),ctx=cv.getContext('2d')
+ // The timer counts visible time only. Looking at the article or tabbing to it freezes it.
+ const delay=9800
+ let inspecting=false
+ feature.addEventListener('pointerenter',e=>{inspecting=e.pointerType==='mouse'})
+ feature.addEventListener('pointerleave',()=>{inspecting=false})
  function switchTo(i){
+  elapsed=0
+  feature.style.setProperty('--elapsed',0)
+  if((i+controls.length)%controls.length===scene)return
   scene=(i+controls.length)%controls.length; tint(scene)
   all('.backdrop',feature).forEach(img=>img.classList.toggle('current',Number(img.dataset.stage)===scene))
   seal.disabled=scene!==0
@@ -83,10 +128,10 @@ if(feature){
   feature.dataset.scene=scene
   controls.forEach((el,j)=>{
    el.setAttribute('aria-pressed',j===scene)
-   all('.slide')[j].hidden=all('img',seal)[j].hidden=j!==scene
+   all('.slide',feature)[j].hidden=j!==scene
   })
-  motion($('.copy'),[{transform:'translateY(16px)',opacity:.2},{transform:'none',opacity:1}])
-  if(scene===0)motion($('#island'),[{transform:'translateY(10%) rotate(6deg) scale(.88)',opacity:.1},{transform:'translateY(-3%) scale(1.03)',opacity:1,offset:.65},{transform:'none'}],680)
+  motion($('.slide:not([hidden]) div'),[{opacity:0,translate:'0 4px'},{opacity:0,offset:.33},{opacity:1,translate:'0'}],390)
+  if(scene===0)motion($('#island'),[{translate:'0 3%'},{translate:'0 0'}],370)
   draw()
  }
  controls.forEach((b,i)=>b.onclick=()=>switchTo(i))
@@ -94,23 +139,24 @@ if(feature){
  feature.addEventListener('click',e=>{if(performance.now()<stopTap){e.stopImmediatePropagation();e.preventDefault()}},true)
  feature.addEventListener('dragstart',e=>e.preventDefault())
  feature.addEventListener('pointercancel',()=>begin=null)
-  feature.addEventListener('pointerdown',e=>{begin=[e.clientX,e.clientY]})
+ feature.addEventListener('pointerdown',e=>{begin=e.isPrimary&&e.button===0?[e.clientX,e.clientY]:null})
  feature.addEventListener('pointerup',e=>{
   if(!begin)return
   let dx=begin[0]-e.clientX
   if(Math.abs(dx)>50&&Math.abs(e.clientY-begin[1])<Math.abs(dx)*.65){stopTap=performance.now()+230;switchTo(scene+Math.sign(dx))}
   begin=null
  })
- feature.addEventListener('keydown',e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){switchTo(scene+(e.key==='ArrowRight'?1:-1));controls[scene].focus()}})
+ feature.addEventListener('keydown',e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();switchTo(scene+(e.key==='ArrowRight'?1:-1));controls[scene].focus()}})
  seal.onclick=()=>{
   motion($('#island'),[{transform:'none'},{transform:'translateY(4%) rotate(3deg)',offset:.15},{transform:'translateY(-9%) rotate(-5deg)',offset:.48},{transform:'translateY(2%) rotate(1deg)',offset:.79},{transform:'none'}],820)
-  if(!playing||reduced.matches)return
+  if(!playing||reduceMotion)return
   const r=seal.getBoundingClientRect(),f=feature.getBoundingClientRect()
   for(let i=0;i<26;i++)points.push({x:r.left-f.left+r.width*(i%2?.18:.82),y:r.bottom-f.top-25,vx:(i%2?-1:1)*(30+Math.random()*145),vy:-80-Math.random()*245,at:t})
  }
  let w,h
  function draw(){
   ctx.clearRect(0,0,w,h)
+  if(!playing||!visible||reduceMotion||document.hidden)return
   plume=plume.map((n,i)=>n+(aim[i]-n)*.3)
   if(scene){
    weather(ctx,scene,w,h,t,plume)
@@ -122,9 +168,9 @@ if(feature){
    ctx.strokeStyle='rgba(230,254,255,'+(.7*(1-age))+')'
    ctx.beginPath();ctx.ellipse(x,y,age*58,age*16,0,0,7);ctx.stroke()
   }
-  for(let i=1;i<=115;i++){
+  for(let i=1;i<=66;i++){
    const a=t*(.45+i%5*.2)+i*16,x=(i*.618034%1)*w+Math.cos(a*.3)*8
-   const y=scene===1?(i*.414%1)*h:h*(.78+.215*(i*.414%1))+Math.sin(a)*2
+   const y=scene===1?(i*.414%1)*h:h*(.6+.395*(i*.414%1))+Math.sin(a)*2
    const r=(1+Math.sin(a))*(i%9?1:3.4)
    ctx.fillStyle='rgba(255,255,255,.85)'
    ctx.beginPath()
@@ -140,36 +186,56 @@ if(feature){
   }
  }
  function tick(now){
-  if(!playing||!visible||document.hidden||reduced.matches)return
-  if(!last||now-last>30){t+=Math.min((now-(last||now))/1000,.05);last=now;draw()}
+  if(!playing||!visible||document.hidden||reduceMotion)return
+  if(!last||now-last>30){
+   const delta=Math.min(now-(last||now),65)
+   t+=delta/1000
+   last=now
+   const focused=feature.contains(document.activeElement)&&document.activeElement.id!=='motion'
+   if(!inspecting&&!begin&&!focused&&!panel.open){
+    elapsed+=delta
+    if(elapsed>=delay)switchTo(scene+1)
+    else feature.style.setProperty('--elapsed',(elapsed/delay).toFixed(3))
+   }
+   draw()
+  }
   frame=requestAnimationFrame(tick)
  }
  function refresh(){
   cancelAnimationFrame(frame)
-  feature.classList.toggle('still',!playing||!visible||reduced.matches)
-  $('#motion').hidden=reduced.matches
-  $('#motion').setAttribute('aria-label',playing?'暂停动画':'播放动画')
-  draw();frame=requestAnimationFrame(tick)
+  feature.classList.toggle('still',!playing||!visible||reduceMotion)
+  $('#motion').hidden=reduceMotion
+  $('#motion').title=playing?'暂停动画':'播放动画'
+  $('#motion').setAttribute('aria-label',$('#motion').title)
+  last=0
+  if(playing&&visible&&!document.hidden&&!reduceMotion)frame=requestAnimationFrame(tick)
+  else ctx.clearRect(0,0,w,h)
  }
- $('#motion').onclick=()=>{playing=!playing;put('paused',!playing);root.classList.toggle('motionOff',!playing);refresh()}
- new ResizeObserver(()=>{w=cv.offsetWidth;h=cv.offsetHeight;let scale=Math.min(devicePixelRatio,2);cv.width=w*scale;cv.height=h*scale;ctx.scale(scale,scale);draw()}).observe(feature)
+ $('#motion').onclick=()=>liveMotion(!playing)
+ addEventListener('motionchange',()=>{playing=!root.classList.contains('motionOff');refresh()})
+ // The system can hide just the water layer. Its size can change while the hero stays put.
+ new ResizeObserver(([entry])=>{
+  const scale=Math.min(devicePixelRatio,2)
+  w=entry.contentRect.width;h=entry.contentRect.height
+  cv.width=Math.round(w*scale);cv.height=Math.round(h*scale)
+  ctx.setTransform(scale,0,0,scale,0,0)
+  draw()
+ }).observe(cv)
  new IntersectionObserver(([e])=>{visible=e.isIntersecting;refresh()}).observe(feature)
  document.addEventListener('visibilitychange',refresh);reduced.addEventListener('change',refresh)
 
  function tint(n){
-  const c=['#087c9d','#135377','#a44623','#116853','#a75154'][n]
+  const c=all('.slide',feature)[n].dataset.tone
   root.style.setProperty('--tone',c)
   $('meta[name="theme-color"]').content=c
   points.length=0
  }
  $('#prev').onclick=()=>switchTo(scene-1)
  $('#next').onclick=()=>switchTo(scene+1)
- let started=performance.now()
- feature.addEventListener('click',()=>started=performance.now(),true)
- setInterval(()=>{
-  if(!playing||reduced.matches||document.hidden||!visible||feature.matches(':hover,:focus-within')||panel.open){started=performance.now();return}
-  if(performance.now()-started>9800){switchTo(scene+1);started=performance.now()}
- },400)
+ feature.addEventListener('click',e=>{if(!e.target.closest('#motion'))elapsed=0},true)
+ addEventListener('pointerup',()=>begin=null)
+ addEventListener('blur',()=>{begin=null;inspecting=false})
+ refresh()
 }
 
 function byDay(ps){
@@ -210,7 +276,7 @@ if($('#bars')||$('.pins'))load().then(ps=>{
   bars.replaceChildren()
   groups.forEach((g,i)=>{
    const b=document.createElement('button')
-   b.innerHTML=`<i style="--c:${['#71dcbe','#49cce0','#8bbcfb','#9fa9fa','#ffad8b','#ffcf61','#82e0c5'][i]};--h:${Math.round(17+g.length/max*57)}%"></i>${week[i]}`
+   b.innerHTML=`<small>${g.length}</small><i style="--h:${g.length/max*58}%"></i>${week[i]}`
    b.title='星期'+week[i]+' · '+g.length+' 篇';b.setAttribute('aria-label',b.title)
    if(!g.length)b.className='zero'
    b.onclick=()=>{
@@ -220,7 +286,14 @@ if($('#bars')||$('.pins'))load().then(ps=>{
    bars.append(b)
   })
  }
- if(bars)new IntersectionObserver(([e])=>{if(e.isIntersecting)all('i',bars).forEach((el,i)=>motion(el,[{transform:'scaleY(.08)'},{transform:'scaleY(1.06)',offset:.82},{transform:'none'}],500+i*65))}).observe(bars)
+ if(bars){
+  const appear=new IntersectionObserver(([e])=>{
+   if(!e.isIntersecting)return
+   appear.disconnect()
+   all('i',bars).forEach((el,i)=>motion(el,[{transform:'scaleY(0)'},{transform:'none'}],300+i*30))
+  })
+  appear.observe(bars)
+ }
  if(year)year.onchange=chart
  if(bars)$('#calendar').onclick=()=>calendar(ps,year.value)
  if(bars)chart()
@@ -369,14 +442,14 @@ function readerMenu(){
   ['light','外观',[[0,'日间'],[1,'夜间']]],
   ['move','动画',[[0,'暂停'],[1,'播放']]]
  ]
- show(`<h2 id="panelTitle">阅读设置</h2><div class="sample">${esc($('.digestText p')?.textContent||doc.dataset.title)}</div>
+ show(`<h2 id="panelTitle">阅读设置</h2><div class="sample" tabindex="0" role="region" aria-label="阅读预览">${esc($('.digestText p')?.textContent||doc.dataset.title)}</div>
  ${groups.map(([key,label,entries])=>`<div class="line" data-group="${key}" role="group" aria-label="${label}"><span>${label}</span><div class="choice">${entries.map(([value,text])=>`<button data-value="${value}">${text}</button>`).join('')}</div></div>`).join('')}
  <div class="line"><button class="normal" id="resetReader">恢复默认</button><button class="primary" id="finishReader">继续阅读</button></div>`,'readerBox')
  function refresh(){
   const states={size:pref('size',0),leading:+root.classList.contains('roomy'),layout:+root.classList.contains('single'),light:+(root.dataset.theme==='night'),move:+!root.classList.contains('motionOff')}
   for(const group of all('[data-group]',body)){
    const key=group.dataset.group
-   group.hidden=key==='layout'&&innerWidth<=1000||key==='move'&&reduced.matches
+   group.hidden=key==='layout'&&innerWidth<=1000||key==='move'&&reduceMotion
    for(const btn of all('button',group)){
     const v=Number(btn.dataset.value)
     btn.setAttribute('aria-pressed',v===states[key])
@@ -451,16 +524,18 @@ const jumpTop=()=>goToY(0)
 const label=$('.pageName'),up=$('#toTop')
 label.textContent=doc.dataset.title;up.onclick=label.onclick=jumpTop
 const tocLinks=all('.toc a').map(a=>[a,document.getElementById(decodeURIComponent(a.hash.slice(1)))]).filter(([,e])=>e)
-let lastY=scrollY,lastActive,percent=0,scheduled=false
+let lastY=scrollY,lastActive,scheduled=false
 function scrollUI(){
  scheduled=false
  const y=scrollY,far=y>90
  doc.classList.toggle('scrolled',far)
  if(Math.abs(y-lastY)>4||!far){doc.classList.toggle('down',far&&y>lastY);lastY=y}
- percent=Math.round(y/Math.max(1,root.scrollHeight-innerHeight)*100)
- const value=up.matches(':hover')?'返回顶部':Math.max(0,Math.min(percent,100)).toString()
+ // On a reading page both indicators refer to the article, excluding the footer and comments.
+ if(article)updateChapter()
+ const percent=article?percentCached:Math.round(y/Math.max(1,root.scrollHeight-innerHeight)*100)
+ up.tabIndex=far?0:-1
+ const value=up.matches(':hover')&&innerWidth>760?'返回顶部':Math.max(0,Math.min(percent,100)).toString()
  if(up.textContent!==value)up.textContent=value
- if(doc.classList.contains('reading'))updateChapter(y)
  if(tocLinks.length){
   let ci=0,cj=tocLinks.length
   while(ci+1<cj){const m=(ci+cj)>>1;if(tocLinks[m][1].getBoundingClientRect().top<135)ci=m;else cj=m}
@@ -478,117 +553,150 @@ addEventListener('scroll',schedule,{passive:true});addEventListener('resize',sch
 up.onmouseenter=up.onmouseleave=schedule
 schedule()
 const portrait=$('#portrait')
-if(portrait)portrait.onclick=()=>portrait.classList.toggle('open')
-if($('#shift')){
- const rail=$('.rail')
- $('#shift').onclick=()=>rail.scrollTo({left:rail.scrollLeft+rail.clientWidth>=rail.scrollWidth-2?0:rail.scrollLeft+rail.clientWidth*.75,behavior:'smooth'})
- rail.onwheel=e=>{if(e.deltaY&&rail.scrollWidth>rail.clientWidth&&((e.deltaY>0&&rail.scrollLeft+rail.clientWidth<rail.scrollWidth-1)||(e.deltaY<0&&rail.scrollLeft>0))){e.preventDefault();rail.scrollLeft+=e.deltaY}}
- const selected=$('.selected',rail)
- if(selected&&selected.getBoundingClientRect().right>rail.getBoundingClientRect().right){
-  const item=selected.previousElementSibling||selected
-  rail.scrollLeft=item.getBoundingClientRect().left-rail.getBoundingClientRect().left
+if(portrait){
+ const open=value=>{
+  portrait.classList.toggle('open',value)
+  portrait.setAttribute('aria-pressed',value)
  }
+ portrait.onclick=()=>{
+  portrait.classList.add('byClick')
+  open(!portrait.classList.contains('open'))
+ }
+ portrait.onpointerleave=()=>portrait.classList.remove('byClick')
+ portrait.onkeydown=e=>{if(e.key==='Escape')open(false)}
+}
+const browse=$('#browseMenu')
+if(browse){
+ const close=()=>{browse.open=false}
+ document.addEventListener('click',e=>{if(!browse.contains(e.target))close()})
+ document.addEventListener('focusin',e=>{if(!browse.contains(e.target))close()})
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&browse.open&&!panel.open){
+   close()
+   $('summary',browse).focus({preventScroll:true})
+  }
+ })
+ browse.addEventListener('click',e=>{if(e.target.closest('a'))close()})
+ browse.addEventListener('toggle',()=>{
+  if(!browse.open)return
+  const edge=innerHeight-12,menu=$('.browsePanel',browse)
+  const bottom=menu.getBoundingClientRect().bottom
+  const room=browse.getBoundingClientRect().top-$('#nav').offsetHeight-6
+  if(bottom>edge&&room>0)scrollBy({top:Math.min(room,bottom-edge),behavior:quietMotion()?'instant':'smooth'})
+ })
+ addEventListener('pagehide',close)
 }
 let pointerFrame=0,eventPos
 document.addEventListener('pointermove',e=>{
- if(e.pointerType==='touch'||reduced.matches||root.classList.contains('motionOff'))return
+ if(e.pointerType==='touch'||reduceMotion||root.classList.contains('motionOff'))return
  eventPos=e
  if(pointerFrame)return
  pointerFrame=requestAnimationFrame(()=>{
   pointerFrame=0
   const {target,clientX:x,clientY:y}=eventPos
-  if(!target.isConnected)return
-  const box=target.closest('.reactive,#feature,.mast,.thumbs a,.entry,#jacket')
-  if(!box)return
-  const r=box.getBoundingClientRect(),u=(x-r.left)/r.width,v=(y-r.top)/r.height
-  const props={x:x-r.left+'px',y:y-r.top+'px',dx:(u-.5)*22+'px',dy:(v-.5)*14+'px',hx:u*100+'%',hy:v*100+'%',tx:(u-.5)*29+'px',ty:(v-.5)*17+'px',rx:(.5-v)*18+'deg',ry:(u-.5)*22+'deg',mx:u*100+'%',my:v*100+'%'}
-  for(const k in props)box.style.setProperty('--'+k,props[k])
-  if(box===feature)root.style.setProperty('--spot',100*u+'%')
+  if(!target.isConnected||quietMotion())return
+  const box=target.closest('#feature,.box.reactive,.chapterWindow')
+  if(!box||box===feature&&!feature.matches(':hover'))return
+  const r=box.getBoundingClientRect()
+  if(box===feature){
+   box.style.setProperty('--tx',((x-r.left)/r.width-.5)*29+'px')
+   box.style.setProperty('--ty',((y-r.top)/r.height-.5)*17+'px')
+  }else{
+   box.style.setProperty('--x',x-r.left+'px')
+   box.style.setProperty('--y',y-r.top+'px')
+  }
  })
 },{passive:true})
 feature?.addEventListener('pointerleave',()=>{feature.style.setProperty('--tx','0px');feature.style.setProperty('--ty','0px')})
-const routeCover=(target,vt)=>{
- if(!vt)return
- // Navigation can interrupt the animation before the next page opts in.
- vt.ready.catch(()=>{})
- vt.finished.catch(()=>{})
- vt.updateCallbackDone?.catch(()=>{})
- if(reduced.matches||root.classList.contains('motionOff')){vt.skipTransition();return}
- if(!target)return
- target.style.viewTransitionName='article-cover'
- const complete=()=>target.style.removeProperty('view-transition-name')
- vt.finished.then(complete,complete)
-}
-function matchCover(url){
- if(!url)return
- const path=new URL(url).pathname
- const covers=all('a[href] .cover,a.spotHero img,a.vignette img').filter(el=>{
-  if(el.closest('a').pathname!==path)return false
-  const r=el.getBoundingClientRect()
-  return r.width&&r.bottom>0&&r.top<innerHeight
- })
- return covers.find(el=>el.closest(':focus,:hover'))||covers[0]
-}
-const mastArt=()=>$('.panorama')||$('#jacket .cover')
-let departure
-document.addEventListener('click',e=>{
- const a=e.target.closest('a')
- departure=a&&(a.matches('.slide')?feature:a.querySelector('.cover,.vignette img,.spotHero img'))
-},true)
-addEventListener('pageswap',e=>routeCover(departure||matchCover(e.activation?.entry?.url)||mastArt(),e.viewTransition))
-addEventListener('pagereveal',e=>{departure=null;routeCover(mastArt()||matchCover(window.navigation?.activation?.from?.url),e.viewTransition)})
+// Keep thumbnails in the list's own stacking context on both forward and back navigation.
+// Only the theme switch takes a document snapshot. Links use ordinary history/scroll restoration.
 const pager=$('.pager')
 if(pager){
  const list=$('#feed')||$('#archive'),cards=[...list.children],size=20
  const filter=$('#shelfQuery'),sort=$('#shelfOrder'),empty=$('#noTitles')
+ const years=all('.yearRow button[data-year]'),scope=list.dataset.scope
+ const toAll=$('#globalArchive'),clearWords=$('#clearWords'),clearYear=$('#clearYear')
  const pageState=()=>filter?{filter:filter.value,order:sort.value}:{}
- function paginate(page,move,update=false){
+ let year=''
+ function showScope(chosen,words,hasYear){
+  if(!filter)return
+  empty.hidden=!!chosen.length
+  $('#shelfCount').textContent=chosen.length+' 篇'
+  if(years.length){
+   for(const b of years)b.setAttribute('aria-pressed',b.dataset.year===year)
+   toAll.href=year?'/archives/'+year+'/':'/archives/'
+   toAll.firstChild.nodeValue=year?'全站 '+year+' 年归档 ':'全站归档 '
+  }
+  if(!chosen.length){
+   const noneInYear=year&&!hasYear
+   $('p',empty).textContent=noneInYear?`「${scope}」在 ${year} 年没有文章。`:
+    `${scope==='全站'?'本页':'「'+scope+'」'}${year?'在 '+year+' 年':''}没有匹配的文章。`
+   clearWords.hidden=!words.length||!!noneInYear
+   clearYear.hidden=!year
+   clearYear.textContent=words.length?'不限年份，保留关键词':'查看全部年份'
+  }
+  if(list.dataset.order!==sort.value){
+   list.dataset.order=sort.value
+   list.replaceChildren(...(sort.value==='asc'?[...cards].reverse():cards))
+  }
+ }
+ function paginate(page,action='restore'){
   const words=terms(filter?.value||'')
-  const chosen=words.length?cards.filter(el=>words.every(w=>el.dataset.search.includes(w))):cards
+  const group=year?cards.filter(el=>el.dataset.year===year):cards
+  const chosen=words.length?group.filter(el=>words.every(w=>el.dataset.search.includes(w))):group
   const max=Math.max(1,Math.ceil(chosen.length/size))
   const n=Math.min(max,Math.max(1,Math.trunc(+page)||1))
   const order=sort?.value==='asc'?[...chosen].reverse():chosen
   const active=new Set(order.slice((n-1)*size,n*size))
   for(const card of cards)card.hidden=!active.has(card)
-  if(filter){
-   empty.hidden=!!chosen.length
-   $('#shelfCount').textContent=chosen.length+' 篇'
-   if(list.dataset.order!==sort.value){
-    list.dataset.order=sort.value
-    list.replaceChildren(...(sort.value==='asc'?[...cards].reverse():cards))
-   }
-  }
+  showScope(chosen,words,group.length>0)
   pager.hidden=max<=1
   if(max>1){
    const button=(x,str)=>`<button data-n="${x}" class="${n===x?'active':''}" aria-label="${str==='‹'?'上一页':str==='›'?'下一页':'第 '+x+' 页'}"${n===x?' aria-current="page"':''}>${str||x}</button>`
    let html=n>1?button(n-1,'‹'):''
    for(let i=1;i<=max;i++)html+=i===1||i===max||Math.abs(n-i)<2?button(i):Math.abs(i-n)===2?'…':''
    pager.innerHTML=html+(n<max?button(n+1,'›'):'')+`<input type="text" inputmode="numeric" placeholder="跳转" aria-label="输入页码回车跳转">`
-   all('button',pager).forEach(b=>b.onclick=()=>paginate(b.dataset.n,true))
-   $('input',pager).onkeydown=e=>{if(e.key==='Enter')paginate(e.target.value,true)}
+   all('button',pager).forEach(b=>b.onclick=()=>paginate(b.dataset.n,'page'))
+   $('input',pager).onkeydown=e=>{if(e.key==='Enter')paginate(e.target.value,'page')}
   }else pager.replaceChildren()
-  if(move||update){
-   const url=new URL(location.href)
-   if(n===1)url.searchParams.delete('page')
-   else url.searchParams.set('page',n)
-   // Keep local search terms out of URLs, referrers and bookmarks.
-   history[move?'pushState':'replaceState']({...history.state,...pageState()},'',url)
-   if(move)(filter?.parentElement||list).scrollIntoView()
-   if(!update)motion(list,[{opacity:.25,translate:'0 12px'},{opacity:1,translate:'none'}])
+  const url=new URL(location.href)
+  if(n===1)url.searchParams.delete('page')
+  else url.searchParams.set('page',n)
+  if(year)url.searchParams.set('year',year)
+  else url.searchParams.delete('year')
+  // Keywords and sort are local history state. Year and page are shareable.
+  if(action!=='restore'||url.href!==location.href){
+   const push=action==='year'||action==='page'&&url.href!==location.href
+   history[push?'pushState':'replaceState']({...history.state,...pageState()},'',url)
   }
+  if(action==='page'){
+   const start=filter||$('a:not([hidden])',list)
+   start?.focus({preventScroll:true})
+   ;(filter?.closest('.yearRow,.library')||list).scrollIntoView()
+  }
+  if(action==='year'||action==='page')motion(chosen.length?list:empty,[{opacity:.6},{opacity:1}],155)
  }
  const restore=()=>{
+  const params=new URL(location.href).searchParams
   if(filter){
    filter.value=history.state?.filter||''
    sort.value=history.state?.order==='asc'?'asc':'desc'
+   year=years.find(el=>el.dataset.year===params.get('year'))?.dataset.year||''
   }
-  paginate(new URL(location.href).searchParams.get('page'))
+  paginate(params.get('page'))
  }
- restore();addEventListener('popstate',restore)
+ restore()
+ addEventListener('popstate',restore)
  if(filter){
-  filter.oninput=sort.onchange=()=>paginate(1,false,true)
+  for(const b of years)b.onclick=()=>{
+   if(b.dataset.year===year)return
+   year=b.dataset.year
+   paginate(1,'year')
+  }
+  filter.oninput=sort.onchange=()=>paginate(1,'query')
   filter.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('.entry:not([hidden])',list)?.click()}
-  $('button',empty).onclick=()=>{filter.value='';paginate(1,false,true);filter.focus()}
+  clearWords.onclick=()=>{filter.value='';paginate(1,'query');filter.focus()}
+  clearYear.onclick=()=>{years[0].click();years[0].focus({preventScroll:true})}
  }
 }
 if($('#fieldQuery')){
@@ -632,10 +740,11 @@ if($('#fieldQuery')){
  resort()
 }
 const mini=ps=>ps.map(p=>`<a class="mini" href="/${esc(p.path)}"><span>${esc(p.title)}</span><small>${p.day.slice(5)}</small></a>`).join('')
+const printTones=['#295e64','#86522e','#955149','#1d6054','#4d6552','#965039','#315975','#295d59']
 const thumbs=ps=>`<div class="thumbs">${ps.map(p=>{
- const [i,name,tone]=p.art
- if(p.scene)return `<a href="/${esc(p.path)}"><span class="cover photoThumb"><img alt="" loading="lazy" src="/lagoon/worlds/${esc(p.slug)}-mini.webp"></span><b>${esc(p.title)}</b></a>`
- return `<a href="/${esc(p.path)}"><span class="cover" style="--paint:${tone}"><b>${esc(name)}</b><i class="obj o${i%16} ${i>=16?'tech':''}" style="--ox:${i%4*100/3}%;--oy:${Math.floor(i%16/4)*100/3}%"></i></span><b>${esc(p.title)}</b></a>`
+ const [i,name]=p.art,tone=printTones[i%printTones.length]
+ if(p.scene)return `<a href="/${esc(p.path)}"><span class="cover photoThumb"><img alt="" loading="lazy" src="/lagoon/paper/${esc(p.slug)}-mini.webp"></span><b>${esc(p.title)}</b></a>`
+ return `<a href="/${esc(p.path)}"><span class="cover" style="--paint:${tone}"><b>${esc(name)}</b><i class="obj" style="background-image:url('/lagoon/paper/ink-${i}.webp')"></i></span><b>${esc(p.title)}</b></a>`
 }).join('')}</div>`
 const field=()=>`<input type="search" aria-label="搜索文章" placeholder="搜索标题、标签、正文或原话" enterkeyhint="search" maxlength="128" autofocus>`
 function terms(q){return [...new Set(q.trim().toLowerCase().split(/\s+/u).filter(Boolean))]}
@@ -690,16 +799,16 @@ function foundRow(item,words){
  }
  const label=go?.turn?'第 '+go.turn+' 轮　'+p.turns[go.turn-1]:p.context?p.context+' 轮对话':p.kind
  const scene=turnScene(p.slug,(go?.turn||0)-1)
- const [i,name,tone]=p.art
- const cover=p.scene?`<img class="foundArt" src="/lagoon/worlds/${scene}-mini.webp" loading="lazy" alt="">`:
-  `<span aria-hidden="true" class="cover" style="--paint:${tone}"><b>${esc(name)}</b><i class="obj o${i%16} ${i>=16?'tech':''}" style="--ox:${i%4*100/3}%;--oy:${Math.floor(i%16/4)*100/3}%"></i></span>`
+ const [i,name]=p.art,tone=printTones[i%printTones.length]
+ const cover=p.scene?`<img class="foundArt" src="/lagoon/paper/${scene}-mini.webp" loading="lazy" alt="">`:
+  `<span aria-hidden="true" class="cover" style="--paint:${tone}"><b>${esc(name)}</b><i class="obj" style="background-image:url('/lagoon/paper/ink-${i}.webp')"></i></span>`
  const other=p.context&&hits.filter(h=>h!==go)
  const more=other?.length?`<div class="otherHits"><small>相关轮次</small>${other.sort((a,b)=>a.turn-b.turn).map(seg=>`<a href="${link(seg)}" title="${esc(p.turns[seg.turn-1])}">第 ${seg.turn} 轮</a>`).join('')}</div>`:''
  return `<div class="foundRow"><a href="${link(go)}">${cover}<div><small><time${go?.turn?' class="turnDate"':''}>${p.day}　</time>${paint(label)}</small><b>${paint(p.title)}</b><p>${excerpt()}</p></div></a>${more}</div>`
 }
 function search(query=''){
  if(typeof query!=='string')query=''
- show(`<h2 id="panelTitle">搜索</h2>${field()}<div id="results">正在读取文章…</div>`,'wide finder')
+ show(`<h2 id="panelTitle">搜索</h2>${field()}<span id="foundFocus" class="srOnly" aria-live="polite" aria-atomic="true"></span><div id="results">正在读取文章…</div>`,'wide finder')
  const input=$('input',body),result=$('#results')
  input.value=query
  input.focus()
@@ -707,6 +816,7 @@ function search(query=''){
  function render(){
   if(!items||!result.isConnected)return
   selected=-1
+  $('#foundFocus',body).textContent=''
   result.scrollTop=0
   const words=terms(input.value)
   if(!words.length){
@@ -757,6 +867,8 @@ function search(query=''){
    links[selected]?.classList.remove('chosen')
    selected=e.key==='ArrowDown'?(selected+1)%links.length:selected<=0?links.length-1:selected-1
    links[selected].classList.add('chosen')
+   const title=$('div>b,:scope>b:last-child',links[selected])||links[selected]
+   $('#foundFocus',body).textContent=`第 ${selected+1} 项，${title.textContent}`
    links[selected].scrollIntoView({block:'nearest',behavior:'instant'})
   }
  }
@@ -789,7 +901,7 @@ async function board(){
 }
 $('#drawer').onclick=drawer
 $('#console').onclick=board
-$('#helper').onclick=()=>show(`<h2 id="panelTitle">小宁的工具箱</h2>${tools}<h3>逛一逛</h3><div class="actions"><a href="/island/">小宁岛</a><a href="/badges/">徽章墙</a><a href="/stats/">写作日历</a><a href="/comments/">给我留言</a><a href="/about/">关于我</a></div>`)
+$('.compactTool').onclick=$('#helper').onclick=()=>show(`<h2 id="panelTitle">小宁的工具箱</h2>${tools}<h3>逛一逛</h3><div class="actions"><a href="/island/">小宁岛</a><a href="/badges/">徽章墙</a><a href="/stats/">写作日历</a><a href="/comments/">给我留言</a><a href="/about/">关于我</a></div>`)
 document.addEventListener('click',async e=>{
  const a=e.target.closest('a,button')
  if(!a)return
@@ -810,7 +922,7 @@ document.addEventListener('keydown',e=>{
  if(panel.open||e.target.matches('input,textarea,[contenteditable]'))return
  if(e.key==='/'||((e.metaKey||e.ctrlKey)&&e.key==='k')){e.preventDefault();search()}
  if(e.shiftKey&&e.key==='D')theme()
- if(feature&&!e.target.closest('#feature')&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();$(e.key==='ArrowLeft'?'#prev':'#next').click()}
+ if(feature&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.target.closest('#feature,select,#browseMenu')&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();$(e.key==='ArrowLeft'?'#prev':'#next').click()}
 })
 document.addEventListener('contextmenu',e=>{
  if(e.shiftKey||panel.open||innerWidth<800||e.target.closest('input,textarea,pre,code,img')||getSelection().toString())return
@@ -831,7 +943,15 @@ for(const evt of ['click','scroll','resize'])addEventListener(evt,()=>$('.contex
 
 if($('#rotate')){
  const words=['尝到酸味吗？','做梦吗？','看见红色吗？']
- let n=0;setInterval(()=>{if(document.hidden||reduced.matches||root.classList.contains('motionOff'))return;$('#rotate').textContent=words[++n%words.length];motion($('#rotate'),[{translate:'0 10px',opacity:.1},{translate:'none',opacity:1}])},3100)
+ let n=0
+ $('#nextThought').onclick=()=>{
+  $('#rotate').textContent=words[++n%words.length]
+  motion($('#rotate'),[{translate:'0 4px',opacity:.2},{translate:'none',opacity:1}],280)
+ }
+ $('#album').onclick=()=>{
+  const images=all('.moment img')
+  openGallery(images[0],images)
+ }
 }
 if($('#friend')){
  const friends=all('.friends a')
@@ -848,10 +968,10 @@ if($('#friend')){
 if($('#plot'))load().then(ps=>{
  const buttons=all('.months .years button')
  buttons.forEach(b=>b.onclick=()=>{
-  buttons.forEach(a=>a.classList.toggle('active',a===b))
+  buttons.forEach(a=>{a.classList.toggle('active',a===b);a.setAttribute('aria-pressed',a===b)})
   const months=Array.from({length:12},(_,i)=>ps.filter(p=>p.day.startsWith(b.textContent+'-'+String(i+1).padStart(2,'0'))))
   const peak=Math.max(...months.map(m=>m.length))
-  $('#plot').innerHTML=months.map((m,i)=>`<button title="${i+1} 月收录 ${m.length} 篇"><b>${m.length}</b><i style="--h:${m.length/peak*72+2}%"></i>${i+1}月</button>`).join('')
+  $('#plot').innerHTML=months.map((m,i)=>`<button title="${i+1} 月收录 ${m.length} 篇" aria-label="${b.textContent} 年 ${i+1} 月，${m.length} 篇"><b>${m.length}</b><i style="--h:${m.length/peak*72}%"${m.length?'':' class="empty"'}></i><span>${i+1}<span>月</span></span></button>`).join('')
   all('button',$('#plot')).forEach((a,i)=>a.onclick=()=>show(`<h2 id="panelTitle">${b.textContent} 年 ${i+1} 月</h2>`+entries(months[i])))
  })
  buttons[0].click()
@@ -866,13 +986,17 @@ if(article){
  }
  $('#outline').onclick=openOutline
  $('#jacket').onclick=()=>$('.panorama')?openGallery($('.panorama'),[$('.panorama')]):show($('#jacket').innerHTML,'lightbox')
- const mast=$('.mast')
- mast.addEventListener('pointermove',e=>{
-  if(reduced.matches||root.classList.contains('motionOff'))return
-  mast.style.setProperty('--mx',e.clientX+'px')
-  mast.style.setProperty('--my',e.clientY-mast.getBoundingClientRect().top+'px')
+ // Tables, formulae and code only enter the tab order while they actually overflow.
+ const wide=all('table,.katex-display,.plates,figure.highlight,pre',article).filter(box=>!box.hasAttribute('tabindex'))
+ const syncWidth=new ResizeObserver(entries=>{
+  for(const {target:el} of entries){
+   if(el.clientWidth&&el.scrollWidth>el.clientWidth+1&&['auto','scroll'].includes(getComputedStyle(el).overflowX)){
+    el.tabIndex=0
+   }else el.removeAttribute('tabindex')
+  }
  })
- $('#fold').onclick=()=>$('.digest').classList.toggle('folded')
+ wide.forEach(el=>syncWidth.observe(el))
+ $('#fold').onclick=e=>e.currentTarget.setAttribute('aria-expanded',!$('.digest').classList.toggle('folded'))
  const blocks=all('p,h1,h2,h3,h4,li,pre,blockquote,th,td',article).filter(el=>el.textContent.trim()&&!el.querySelector('p,li')&&!el.closest('details.source'))
  $('#locate input').onfocus=()=>$('#matches').hidden=false
  $('#locate input').oninput=()=>$('#matches').replaceChildren()
@@ -1036,6 +1160,10 @@ if($('#comments')){
   const box=part.getBoundingClientRect()
   const t=selectionRange?.getBoundingClientRect()?.top??(box.top+box.height*origin.fraction)
   text.blur()
+  if(location.hash==='#comments'){
+   const hash=tocLinks.find(([link])=>link.hash===origin.turn)?.[0].hash||'#article-container'
+   history.pushState(null,'',hash)
+  }
   goToY(scrollY+t-Math.max(120,innerHeight*.28))
   motion(part,[{backgroundColor:'var(--line)'},{backgroundColor:'var(--soft)'},{backgroundColor:'transparent'}],2500)
  }
@@ -1155,13 +1283,25 @@ if($('#comments')){
    useOrigin({...origin,prefix:quote.slice(0,36)})
   }
   edited();getSelection()?.removeAllRanges()
+  // Leave the original deep link before focusing the composer. WebKit may otherwise
+  // re-anchor to the quoted heading when a late image or a dialog changes the layout.
+  if(location.hash!=='#comments')location.hash='comments'
   text.focus({preventScroll:true});text.setSelectionRange(text.value.length,text.value.length)
-  goToBlock(form,'center')
+  // Let the selection clear and the editor lay out first, including on a slow initial load.
+  requestAnimationFrame(()=>{
+   const r=text.getBoundingClientRect()
+   if(document.activeElement===text&&(r.top<65||r.bottom>innerHeight))goToBlock(text,'center')
+  })
  }
  $('#preview').onclick=()=>{
   show(`<h2 id="panelTitle">评论预览</h2><div class="previewText"></div><div class="line"><small>尚未发布</small><button class="primary" id="backToEdit">继续编辑</button></div>`,'checkDraft')
   $('.previewText',body).append(renderMessage(text.value.trim()||'还没有输入评论'))
-  $('#backToEdit').onclick=()=>{panel.close();text.focus({preventScroll:true})}
+  $('#backToEdit').onclick=()=>{
+   panel.close()
+   text.focus({preventScroll:true})
+   const r=text.getBoundingClientRect()
+   if(r.top<65||r.bottom>innerHeight)goToBlock(text,'center')
+  }
  }
  $('#draft').onclick=()=>{
   if(pref(cache,'')!==stored&&!confirm('用这里的内容覆盖另一页刚保存的草稿？'))return
@@ -1228,7 +1368,7 @@ const sky=$('.atmosphere')
 if(sky&&sky.getContext('2d')){
  const ctx=sky.getContext('2d'),art=Number(sky.parentElement.dataset.art)
  const scene=['genes','beehive','story','intelligence','clean','words','relationships','flame','lottery','feedback','drama','freedom','dice','faith','choices'].indexOf(sky.parentElement.dataset.sceneId)
- const image=$('.panorama'),point=({5:[.705,.58],7:[.698,.652],8:[.68,.24],9:[.743,.706],10:[.39,.79],12:[.956,.355],13:[.803,.779],14:[.474,.287]})[scene]
+ const image=$('.panorama'),point=({5:[.58,.64],7:[.916,.20],8:[.826,.27],9:[.838,.205],10:[.879,.61],12:[.49,.20],13:[.881,.16],14:[.667,.168]})[scene]
  let lamp=null
  const relight=()=>{if(point)lamp=lightPoint(image,...point)}
  image?.addEventListener('load',relight)
@@ -1285,7 +1425,7 @@ if(sky&&sky.getContext('2d')){
  }
  function sync(){
   cancelAnimationFrame(id)
-  if(!seen||document.hidden||reduced.matches||root.classList.contains('motionOff')){ctx.clearRect(0,0,w,h);return}
+  if(!seen||document.hidden||reduceMotion||root.classList.contains('motionOff')){ctx.clearRect(0,0,w,h);return}
   id=requestAnimationFrame(paint)
  }
  new ResizeObserver(([e])=>{
@@ -1514,7 +1654,7 @@ function weather(ctx,scene,w,h,time,near){
 }
 
 function goToY(top){
- const quiet=reduced.matches||root.classList.contains('motionOff')
+ const quiet=reduceMotion||root.classList.contains('motionOff')
  const far=Math.abs(top-scrollY)>2.5*innerHeight
  scrollTo({top:Math.max(0,top),behavior:quiet||far?'instant':'smooth'})
  if(far&&!quiet){
@@ -1575,7 +1715,7 @@ function chapterScenery(){
  button.className='chapterWindow reactive'
  button.setAttribute('aria-label','查看每轮小标题')
  const places=recordSlug==='genes'?['genes','beehive','intelligence']:recordSlug==='clean'?['clean']:[]
- const mounts=places.map(key=>`<img src="/lagoon/worlds/${key}-mini.webp" alt="" data-place="${key}">`)
+ const mounts=places.map(key=>`<img src="/lagoon/paper/${key}-mini.webp" alt="" data-place="${key}">`)
  button.innerHTML=mounts.join('')+'<span>分节目录 <i>↗</i></span><small></small><b></b>'
  $('aside .toc .line').after(button)
  button.onclick=openOutline
@@ -1586,7 +1726,7 @@ function chapterScenery(){
  return (idx,fraction)=>{
   if(idx!==previous){
    const key=turnScene(recordSlug,idx)
-   const tone=key==='beehive'?'#145877':key==='intelligence'?'#126850':base
+   const tone=key==='beehive'?'#875122':key==='intelligence'?'#225d52':base
    all('img',button).forEach(img=>img.classList.toggle('here',img.dataset.place===key))
    if(theme.content!==tone){
     root.style.setProperty('--tone',tone)
@@ -1618,7 +1758,7 @@ async function makeCard(excerpt,range){
  }
  const quote=excerpt||$('.digestText p').textContent.trim()
  const img=chapter&&chapter===original?$('.panorama'):new Image()
- if(!img.getAttribute('src'))img.src='/lagoon/worlds/'+(chapter||'campus')+'.webp'
+ if(!img.getAttribute('src'))img.src='/lagoon/paper/'+(chapter||'campus')+'.webp'
  let dark=root.dataset.theme==='night',objectUrl,sequence=0
  if(panel.open)panel.close()
  show(`<h2 id="panelTitle">小宁岛明信片</h2><div class="cardStage"><span>正在排版…</span><img alt="" hidden></div><div class="cardActions"><button id="paperColor">换纸色</button><a id="saveCard" class="primary" hidden>保存图片</a></div><small>仅在浏览器生成，扫码回到${url.includes('#')?'这一节':'原文'}。</small>`,'cardWindow')
@@ -1674,7 +1814,7 @@ function openGallery(img,images){
   const source=images[index]
   stage.classList.toggle('vector',source.closest('.diagram')!=null)
   figure.alt=source.alt||'文章插图'
-  figure.src=source.currentSrc||source.src
+  figure.src=source.dataset.full||source.currentSrc||source.src
   scale(false)
   $('#backImage').hidden=$('#forwardImage').hidden=count===1
   $('#frameCount').textContent=count===1?'':(index+1)+' / '+count
@@ -1768,8 +1908,7 @@ document.addEventListener('click',e=>{
  try{target=document.getElementById(decodeURIComponent(a.hash.slice(1)))}catch{}
  if(target){e.preventDefault();takeAnchor(target)}
 })
-function updateChapter(y){
- if(!article)return
+function updateChapter(){
  const box=article.getBoundingClientRect()
  const progress=Math.max(0,Math.min(1,(105-box.top)/Math.max(1,box.height)))
  const pct=Math.round(progress*100)
@@ -1827,7 +1966,7 @@ if($('#beaconScene')){
  const query=/^[\p{L}\p{N} ]{2,42}$/u.test(hint)&&hint!=='404'?hint:''
  let lamp
  function positionLight(){
-  lamp=lightPoint(scene,.896,.157)
+  lamp=lightPoint(scene,.878,.125)
   if(!lamp)return
   beam.style.left=lamp[0]+'px'
   beam.style.top=lamp[1]+'px'
@@ -1837,7 +1976,7 @@ if($('#beaconScene')){
  new ResizeObserver(positionLight).observe(scene)
  positionLight()
  function rotate(e){
-  if(!lamp||reduced.matches||root.classList.contains('motionOff'))return
+  if(!lamp||reduceMotion||root.classList.contains('motionOff'))return
   const b=beacon.getBoundingClientRect()
   const angle=Math.atan2(lamp[1]+b.top-e.clientY,lamp[0]+b.left-e.clientX)
   beam.style.setProperty('--tilt',Math.max(-1.18,Math.min(.36,angle))+'rad')

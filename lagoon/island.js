@@ -3,7 +3,7 @@
  const coast=$('#coast'),terrain=$('.isleTerrain'),lamp=$('#flipLight'),zoom=$('#zoomMap')
  const flags=all('.flag',coast),stories=all('.spotStory'),dots=all('.stopDots button')
  const walker=$('.walker'),arc=$('.way')
- const quiet=()=>reduced.matches||root.classList.contains('motionOff')
+ const quiet=quietMotion
  const visits=new Set(pref('isle',[]).filter(id=>flags.some(b=>b.dataset.place===id)))
  let active=-1,walking,dragging,block=0
  const indexAt=()=>flags.findIndex(b=>b.dataset.place===location.hash.slice(1))
@@ -171,7 +171,13 @@
  }
  function sync(){
   cancelAnimationFrame(frame)
-  if(document.hidden||!visible||quiet()){ctx.clearRect(0,0,1000,625);return}
+  if(document.hidden||!visible||quiet()){
+   ctx.clearRect(0,0,1000,625)
+   cancelAnimationFrame(walking)
+   arc.removeAttribute('d')
+   if(active>=0)moveTo(...harbor(active))
+   return
+  }
   frame=requestAnimationFrame(paint)
  }
  new ResizeObserver(([entry])=>{
